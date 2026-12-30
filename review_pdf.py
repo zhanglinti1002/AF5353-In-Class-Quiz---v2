@@ -129,11 +129,12 @@ def _draw_image_slide(fig, img, box=(0.06, 1.18, 0.88, 5.45)):
 
 
 def _split_photos(photos):
-    uploaded, handwriting = [], None
+    """Split photos into uploaded photos and an ordered list of handwriting pages."""
+    uploaded, handwriting = [], []
     for p in photos or []:
         fn = str(p.get("filename") or "photo").lower()
         if "handwriting" in fn:
-            handwriting = p
+            handwriting.append(p)
         else:
             uploaded.append(p)
     return uploaded, handwriting
@@ -150,9 +151,9 @@ def build_review_pdf(user, rows, ex_lookup, photos_lookup, total_points,
     for r in rows:
         uid = r.get("user_id") or user.get("user_id")
         photos = (photos_lookup or {}).get((r.get("ex_id"), uid), [])
-        uploaded, handwriting = _split_photos(photos)
-        splits.append((r, uploaded, handwriting))
-        total_pages += 1 + len(uploaded) + (1 if handwriting else 0)
+        uploaded, handwritings = _split_photos(photos)
+        splits.append((r, uploaded, handwritings))
+        total_pages += 1 + len(uploaded) + len(handwritings)
 
     buf = io.BytesIO()
     page_no = 1
@@ -207,7 +208,7 @@ def build_review_pdf(user, rows, ex_lookup, photos_lookup, total_points,
         plt.close(fig)
 
         # ================= PER RESPONSE SLIDES =================
-        for r, uploaded, handwriting in splits:
+        for r, uploaded, handwritings in splits:
             page_no += 1
             ex = ex_lookup.get(r.get("ex_id")) or {}
             title = f"Exercise {r.get('ex_id', '')} — {r.get('title', '')}"
@@ -295,13 +296,14 @@ def build_review_pdf(user, rows, ex_lookup, photos_lookup, total_points,
                 pdf.savefig(fig)
                 plt.close(fig)
 
-            # -------- Handwriting slide --------
-            if handwriting:
+            # -------- Handwriting slides (one per page) --------
+            for hi, hw in enumerate(handwritings, start=1):
                 page_no += 1
                 fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-                _header(fig, f"Exercise {r.get('ex_id', '')} — Handwriting",
-                        "handwriting.png")
-                _draw_image_slide(fig, _decode_image(handwriting),
+                suffix = f"Handwriting {hi}" if len(handwritings) > 1 else "Handwriting"
+                _header(fig, f"Exercise {r.get('ex_id', '')} — {suffix}",
+                        hw.get("filename") or "handwriting.png")
+                _draw_image_slide(fig, _decode_image(hw),
                                   box=(0.08, 1.55, 0.84, 4.45))
                 _footer(fig, page_no, total_pages)
                 pdf.savefig(fig)

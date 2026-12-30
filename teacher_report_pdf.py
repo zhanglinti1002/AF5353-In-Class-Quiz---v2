@@ -172,17 +172,17 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
         for r in rows:
             uid = str(r.get("user_id", ""))
             photos = photos_lookup.get((ex_id, uid), [])
-            uploaded, handwriting = rp._split_photos(photos)
-            splits.append((r, uploaded, handwriting))
+            uploaded, handwritings = rp._split_photos(photos)
+            splits.append((r, uploaded, handwritings))
         tphotos = (teacher_lookup.get(ex_id) or {}).get("photos") or []
-        t_uploaded, t_handwriting = rp._split_photos(tphotos)
+        t_uploaded, t_handwritings = rp._split_photos(tphotos)
         n_table_slides = max(1, math.ceil(len(rows) / 11)) if rows else 0
         page_total += 1 + n_table_slides
         if include_images:
-            page_total += len(t_uploaded) + (1 if t_handwriting else 0)
-            for r, uploaded, handwriting in splits:
-                page_total += len(uploaded) + (1 if handwriting else 0)
-        ex_splits[ex_id] = (rows, splits, t_uploaded, t_handwriting, n_table_slides)
+            page_total += len(t_uploaded) + len(t_handwritings)
+            for r, uploaded, handwritings in splits:
+                page_total += len(uploaded) + len(handwritings)
+        ex_splits[ex_id] = (rows, splits, t_uploaded, t_handwritings, n_table_slides)
 
     buf = io.BytesIO()
     page_state = [1, page_total]
@@ -252,7 +252,7 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
         # ================= PER EXERCISE =================
         for ex in exercises:
             ex_id = str(ex["ex_id"])
-            rows, splits, t_uploaded, t_handwriting, n_table_slides = ex_splits[ex_id]
+            rows, splits, t_uploaded, t_handwritings, n_table_slides = ex_splits[ex_id]
             ex_title = str(ex.get("title", ""))
 
             # ---- Question + reference/teacher answer slide ----
@@ -323,7 +323,7 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
                 for si in range(0, len(rows), per_slide):
                     part = splits[si:si + per_slide]
                     trows = []
-                    for r, uploaded, handwriting in part:
+                    for r, uploaded, handwritings in part:
                         ans = str(r.get("answer_text") or "(no answer)")
                         note = str(r.get("notes") or "").strip()
                         if note:
@@ -332,8 +332,8 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
                         att = []
                         if uploaded:
                             att.append(f"{len(uploaded)} photo")
-                        if handwriting:
-                            att.append("handwriting")
+                        if handwritings:
+                            att.append(f"handwriting ({len(handwritings)} page" + ("s" if len(handwritings) != 1 else "") + ")")
                         trows.append([
                             r.get("user_id", ""), r.get("student_name", ""), ans,
                             res_txt, str(r.get("total_points", 0)),
@@ -357,11 +357,12 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
                     pdf.savefig(fig)
                     plt.close(fig)
                     page_state[0] += 1
-                if t_handwriting:
+                for ti, thw in enumerate(t_handwritings, start=1):
                     fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-                    _header(fig, f"Exercise {ex_id} — Teacher Handwriting",
-                            "teacher handwriting")
-                    rp._draw_image_slide(fig, rp._decode_image(t_handwriting),
+                    suffix = f"Teacher Handwriting {ti}" if len(t_handwritings) > 1 else "Teacher Handwriting"
+                    _header(fig, f"Exercise {ex_id} — {suffix}",
+                            thw.get("filename") or "teacher handwriting")
+                    rp._draw_image_slide(fig, rp._decode_image(thw),
                                          box=(0.08, 1.45, 0.84, 4.65))
                     _footer(fig, page_state[0], page_state[1])
                     pdf.savefig(fig)
@@ -370,7 +371,7 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
 
             # ---- Student photos and handwriting ----
             if include_images:
-                for r, uploaded, handwriting in splits:
+                for r, uploaded, handwritings in splits:
                     uid = str(r.get("user_id", ""))
                     who = f"{uid} {r.get('student_name', '')}".strip()
                     for i, p in enumerate(uploaded, start=1):
@@ -383,11 +384,12 @@ def build_teacher_report_pdf(exercises, responses_by_ex, photos_lookup, teacher_
                         pdf.savefig(fig)
                         plt.close(fig)
                         page_state[0] += 1
-                    if handwriting:
+                    for hi, hw in enumerate(handwritings, start=1):
                         fig = plt.figure(figsize=(PAGE_W, PAGE_H))
-                        _header(fig, f"Exercise {ex_id} — {who} — Handwriting",
-                                "handwriting.png")
-                        rp._draw_image_slide(fig, rp._decode_image(handwriting),
+                        suffix = f"Handwriting {hi}" if len(handwritings) > 1 else "Handwriting"
+                        _header(fig, f"Exercise {ex_id} — {who} — {suffix}",
+                                hw.get("filename") or "handwriting.png")
+                        rp._draw_image_slide(fig, rp._decode_image(hw),
                                              box=(0.08, 1.45, 0.84, 4.65))
                         _footer(fig, page_state[0], page_state[1])
                         pdf.savefig(fig)

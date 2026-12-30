@@ -722,7 +722,7 @@ def submit_response(conn, ex_id, user_row, answer, photos=None, notes=None, hand
     # handwriting: base64 data URL vs Drive file_id
     if handwriting_file_id is not None:
         hw_file = str(handwriting_file_id).strip() or None
-        hw_val = None
+        hw_val = (str(handwriting).strip() or None) if handwriting is not None else None
     elif handwriting is not None:
         hw_val = str(handwriting).strip() or None
         hw_file = None
@@ -852,7 +852,7 @@ def update_response_materials(conn, ex_id, user_id, photos=None, handwriting=Non
                  p.get("drive_file_id") or None, now, is_test))
     if handwriting_file_id is not None:
         hw_file = str(handwriting_file_id).strip() or None
-        hw_val = None
+        hw_val = (str(handwriting).strip() or None) if handwriting is not None else None
     elif handwriting is not None:
         hw_val = str(handwriting).strip() or None
         hw_file = None

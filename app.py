@@ -240,19 +240,46 @@ def _photo_with_data(p):
     return q
 
 
-def _handwriting_data_url(resp):
-    """Return data URL for response handwriting (legacy base64 or Google Drive file_id)."""
+def _parse_hw_pages(resp, allow_drive=False):
+    """Return list of handwriting page data URLs (supports legacy single value and JSON list)."""
     if not resp:
-        return ""
-    s = str(resp.get("handwriting") or "").strip()
-    if s:
-        return s
-    fid = resp.get("handwriting_file_id")
-    if fid:
-        raw = _drive_download_bytes(fid)
-        if raw is not None:
-            return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
-    return ""
+        return []
+    raw = str(resp.get("handwriting") or "").strip()
+    pages = []
+    if raw.startswith("["):
+        try:
+            arr = json.loads(raw)
+            if isinstance(arr, list):
+                pages = [str(x) for x in arr if isinstance(x, str) and x]
+        except Exception:
+            pages = []
+    elif raw:
+        pages = [raw]
+    if not pages and allow_drive:
+        fid = resp.get("handwriting_file_id")
+        if fid:
+            rawb = _drive_download_bytes(fid)
+            if rawb is not None:
+                pages = ["data:image/png;base64," + base64.b64encode(rawb).decode("ascii")]
+    return pages
+
+
+def _handwriting_photo_dicts(resp, prefix="handwriting"):
+    """Return photo-dict list for all handwriting pages (for display/PDF)."""
+    pages = _parse_hw_pages(resp, allow_drive=True)
+    out = []
+    for idx, url in enumerate(pages, start=1):
+        fname = f"{prefix}_{idx}.png" if len(pages) > 1 else "handwriting.png"
+        p = _data_url_to_photo(url, fname)
+        if p:
+            out.append(p)
+    return out
+
+
+def _handwriting_data_url(resp):
+    """Return first handwriting page data URL (legacy helper)."""
+    pages = _parse_hw_pages(resp, allow_drive=True)
+    return pages[0] if pages else ""
 
 
 def _show_photos(photos, width=260):
@@ -269,31 +296,40 @@ def _show_photos(photos, width=260):
 
 # Embedded drawing-pad HTML written to a temp directory at runtime so the
 # component always loads even if GitHub folder uploads missed nested assets.
-_DRAWING_PAD_HTML = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8" />\n<style>\n  html, body {\n    margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif;\n    -webkit-user-select: none; user-select: none;\n    -webkit-touch-callout: none;\n    -webkit-tap-highlight-color: transparent;\n    overscroll-behavior: none;\n  }\n  #wrap { width: 100%; }\n  #padbox { position: relative; border: 1.5px solid #b9c8db; border-radius: 8px; overflow: hidden; background: #ffffff; }\n  canvas {\n    display: block; width: 100%; height: 330px; touch-action: none; cursor: crosshair;\n    -webkit-user-select: none; user-select: none;\n    -webkit-touch-callout: none;\n    -webkit-tap-highlight-color: transparent;\n  }\n  #hint { position: absolute; left: 12px; top: 10px; color: #9aa9bb; font-size: 13px; pointer-events: none; }\n  #bar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; flex-wrap: wrap; }\n  #tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n  .toolbtn { background: #f0f4fa; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;\n             padding: 6px 12px; font-size: 13px; cursor: pointer; }\n  .toolbtn:hover { background: #e2ebf6; }\n  .toolbtn.active { background: #1f3864; color: #ffffff; border-color: #1f3864; }\n  #save { background: #1e8449; color: #ffffff; border-color: #1e8449; font-weight: 700; }\n  #save:hover { background: #196f3d; }\n  .sizebox { display: flex; align-items: center; gap: 6px; color: #1f3864; font-size: 12.5px; }\n  .sizebox input[type=range] { width: 90px; }\n  #note { color: #7b8a9c; font-size: 12px; width: 100%; }\n</style>\n</head>\n<body>\n<div id="wrap">\n  <div id="padbox">\n    <canvas id="pad" width="1200" height="540"></canvas>\n    <div id="hint">Draw here with mouse / finger / stylus</div>\n  </div>\n  <div id="bar">\n    <div id="tools">\n      <button id="pen" class="toolbtn active" type="button">✏️ Pen</button>\n      <button id="eraser" class="toolbtn" type="button">🧽 Eraser</button>\n      <span class="sizebox">\n        <label for="size">Size</label>\n        <input id="size" type="range" min="0.8" max="4" step="0.2" value="1.6" />\n      </span>\n      <button id="clear" class="toolbtn" type="button">Clear</button>\n      <button id="save" class="toolbtn" type="button">💾 Save drawing</button>\n    </div>\n    <span id="note">Draw freely — click 💾 Save drawing when finished (then Submit/Update or Save teacher answer).</span>\n  </div>\n</div>\n<script>\n(function () {\n  var canvas = document.getElementById("pad");\n  var ctx = canvas.getContext("2d");\n  var hint = document.getElementById("hint");\n  var note = document.getElementById("note");\n  var sizeInput = document.getElementById("size");\n  var penBtn = document.getElementById("pen");\n  var eraserBtn = document.getElementById("eraser");\n  var drawing = false;\n  var lastX = 0, lastY = 0;\n  var hasInk = false;\n  var tool = "pen";\n  var lastSent = null;\n  var lastExternal = null;\n  var initialized = false;\n\n  function setNote(msg, isError) {\n    note.textContent = msg;\n    note.style.color = isError ? "#c0392b" : "#7b8a9c";\n  }\n\n  function cssStrokeWidth() {\n    var v = parseFloat(sizeInput.value);\n    if (isNaN(v)) v = 1.6;\n    return (tool === "eraser") ? Math.max(8, v * 6) : v;\n  }\n\n  function applyStrokeStyle() {\n    var r = canvas.getBoundingClientRect();\n    var scaleX = canvas.width / Math.max(1, r.width);\n    var scaleY = canvas.height / Math.max(1, r.height);\n    var scale = (scaleX + scaleY) / 2.0;\n    ctx.lineCap = "round";\n    ctx.lineJoin = "round";\n    ctx.lineWidth = cssStrokeWidth() * scale;\n    ctx.strokeStyle = (tool === "eraser") ? "#ffffff" : "#12233f";\n  }\n\n  function initCanvas() {\n    ctx.fillStyle = "#ffffff";\n    ctx.fillRect(0, 0, canvas.width, canvas.height);\n    hasInk = false;\n    applyStrokeStyle();\n  }\n  initCanvas();\n\n  function setFrame() {\n    try {\n      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 405 }, "*");\n    } catch (e) {}\n  }\n\n  function sendValue(img) {\n    lastSent = img;\n    try {\n      window.parent.postMessage({\n        isStreamlitMessage: true,\n        type: "streamlit:setComponentValue",\n        value: { image: img },\n        dataType: "json"\n      }, "*");\n    } catch (e) {}\n  }\n\n  function loadImage(dataUrl) {\n    if (!dataUrl) {\n      initCanvas();\n      hint.style.display = "block";\n      hint.textContent = "Draw here with mouse / finger / stylus";\n      return;\n    }\n    var img = new Image();\n    img.onload = function () {\n      ctx.fillStyle = "#ffffff";\n      ctx.fillRect(0, 0, canvas.width, canvas.height);\n      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);\n      hasInk = true;\n      hint.style.display = "none";\n      applyStrokeStyle();\n    };\n    img.onerror = function () { initCanvas(); };\n    img.src = dataUrl;\n  }\n\n  function setTool(t) {\n    tool = t;\n    penBtn.classList.toggle("active", t === "pen");\n    eraserBtn.classList.toggle("active", t === "eraser");\n    applyStrokeStyle();\n    if (hint.style.display !== "none") {\n      hint.textContent = (t === "eraser")\n        ? "Eraser: drag over ink to erase"\n        : "Draw here with mouse / finger / stylus";\n    }\n  }\n  penBtn.addEventListener("click", function () { setTool("pen"); });\n  eraserBtn.addEventListener("click", function () { setTool("eraser"); });\n\n  function pos(ev) {\n    var r = canvas.getBoundingClientRect();\n    var sx = canvas.width / Math.max(1, r.width);\n    var sy = canvas.height / Math.max(1, r.height);\n    return { x: (ev.clientX - r.left) * sx, y: (ev.clientY - r.top) * sy };\n  }\n\n  canvas.addEventListener("pointerdown", function (ev) {\n    drawing = true;\n    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}\n    applyStrokeStyle();\n    var p = pos(ev);\n    lastX = p.x; lastY = p.y;\n    ctx.beginPath();\n    ctx.moveTo(p.x, p.y);\n    ctx.lineTo(p.x + 0.1, p.y + 0.1);\n    ctx.stroke();\n    if (tool !== "eraser") hasInk = true;\n    hint.style.display = "none";\n    setNote("Drawing… click 💾 Save drawing when finished.");\n    ev.preventDefault();\n  });\n\n  canvas.addEventListener("pointermove", function (ev) {\n    if (!drawing) return;\n    var p = pos(ev);\n    ctx.beginPath();\n    ctx.moveTo(lastX, lastY);\n    ctx.lineTo(p.x, p.y);\n    ctx.stroke();\n    lastX = p.x; lastY = p.y;\n    ev.preventDefault();\n  });\n\n  function finishStroke() {\n    if (!drawing) return;\n    drawing = false;\n    setNote("Unsaved changes — click 💾 Save drawing to attach this drawing.");\n  }\n  canvas.addEventListener("pointerup", finishStroke);\n  canvas.addEventListener("pointercancel", finishStroke);\n  window.addEventListener("pointerup", finishStroke);\n\n  sizeInput.addEventListener("input", applyStrokeStyle);\n\n  document.getElementById("clear").addEventListener("click", function () {\n    initCanvas();\n    hint.style.display = "block";\n    hint.textContent = (tool === "eraser")\n      ? "Eraser: drag over ink to erase"\n      : "Draw here with mouse / finger / stylus";\n    setNote("Cleared — click 💾 Save drawing to attach the empty canvas.", true);\n  });\n\n  document.getElementById("save").addEventListener("click", function () {\n    sendValue(canvas.toDataURL("image/png"));\n    setNote("✓ Saved drawing. You can continue drawing and save again if needed.", false);\n    note.style.color = "#1e8449";\n  });\n\n  window.addEventListener("message", function (event) {\n    var data = event.data;\n    if (!data || data.type !== "streamlit:render") return;\n    var args = data.args || {};\n    setFrame();\n    var incoming = args.value || "";\n    if (!initialized) {\n      initialized = true;\n      lastExternal = incoming;\n      lastSent = incoming || null;\n      loadImage(incoming);\n      if (incoming) setNote("Saved drawing loaded. Draw to edit, or click Clear.");\n    } else if (incoming !== lastExternal) {\n      // Only reload when Streamlit passes a genuinely different saved value,\n      // not on ordinary reruns after clicking Save drawing.\n      lastExternal = incoming;\n      lastSent = incoming || null;\n      loadImage(incoming);\n    }\n  });\n\n  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });\n  document.addEventListener("selectstart", function (e) { e.preventDefault(); });\n  document.addEventListener("dragstart", function (e) { e.preventDefault(); });\n\n  window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");\n  setFrame();\n})();\n</script>\n</body>\n</html>\n'
+_DRAWING_PAD_HTML = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8" />\n<style>\n  html, body {\n    margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif;\n    -webkit-user-select: none; user-select: none;\n    -webkit-touch-callout: none;\n    -webkit-tap-highlight-color: transparent;\n    overscroll-behavior: none;\n  }\n  #wrap { width: 100%; }\n  #padbox {\n    position: relative; border: 1.5px solid #b9c8db; border-radius: 8px;\n    overflow: auto; background: #ffffff; height: 330px;\n  }\n  #stage { position: relative; width: 100%; height: 330px; min-width: 100%; }\n  canvas {\n    position: absolute; left: 0; top: 0; width: 100%; height: 100%;\n    display: block; touch-action: none; cursor: crosshair;\n    -webkit-user-select: none; user-select: none;\n    -webkit-touch-callout: none;\n    -webkit-tap-highlight-color: transparent;\n    z-index: 1;\n  }\n  #gridOverlay {\n    position: absolute; inset: 0; z-index: 5; pointer-events: none;\n    background-image:\n      linear-gradient(to right, rgba(31,56,100,0.16) 1px, transparent 1px),\n      linear-gradient(to bottom, rgba(31,56,100,0.16) 1px, transparent 1px);\n    background-size: 24px 24px;\n  }\n  #hint { position: absolute; left: 12px; top: 10px; color: #9aa9bb; font-size: 13px; pointer-events: none; z-index: 6; }\n  #bar { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }\n  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n  .toolbtn { background: #f0f4fa; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;\n             padding: 6px 11px; font-size: 13px; cursor: pointer; }\n  .toolbtn:hover { background: #e2ebf6; }\n  .toolbtn:disabled { opacity: 0.45; cursor: default; }\n  .toolbtn.active { background: #1f3864; color: #ffffff; border-color: #1f3864; }\n  #save { background: #1e8449; color: #ffffff; border-color: #1e8449; font-weight: 700; }\n  #save:hover { background: #196f3d; }\n  .sizebox { display: flex; align-items: center; gap: 6px; color: #1f3864; font-size: 12.5px; }\n  .sizebox input[type=range] { width: 85px; }\n  #pageSel { font-size: 13px; padding: 4px 6px; border: 1px solid #b9c8db; border-radius: 6px; color: #1f3864; }\n  .lbl { font-size: 12.5px; color: #1f3864; }\n  #note { color: #7b8a9c; font-size: 12px; }\n</style>\n</head>\n<body>\n<div id="wrap">\n  <div id="padbox">\n    <div id="stage">\n      <canvas id="pad" width="1200" height="540"></canvas>\n      <div id="gridOverlay"></div>\n      <div id="hint">Draw here with mouse / finger / stylus</div>\n    </div>\n  </div>\n  <div id="bar">\n    <div class="row" id="tools">\n      <button id="pen" class="toolbtn active" type="button">✏️ Pen</button>\n      <button id="eraser" class="toolbtn" type="button">🧽 Eraser</button>\n      <span class="sizebox">\n        <label for="size">Size</label>\n        <input id="size" type="range" min="0.8" max="4" step="0.2" value="1.6" />\n      </span>\n      <button id="clear" class="toolbtn" type="button">Clear</button>\n      <button id="save" class="toolbtn" type="button">💾 Save drawing</button>\n      <label class="lbl"><input id="gridChk" type="checkbox" checked /> Grid</label>\n    </div>\n    <div class="row" id="pagebar">\n      <button id="prevPage" class="toolbtn" type="button">◀ Prev</button>\n      <select id="pageSel"></select>\n      <button id="nextPage" class="toolbtn" type="button">Next ▶</button>\n      <button id="addPage" class="toolbtn" type="button">＋ New page</button>\n      <button id="delPage" class="toolbtn" type="button">🗑 Delete page</button>\n      <button id="upPage" class="toolbtn" type="button">↑ Move up</button>\n      <button id="downPage" class="toolbtn" type="button">↓ Move down</button>\n      <span class="lbl">Zoom</span>\n      <button id="zoomOut" class="toolbtn" type="button">−</button>\n      <span id="zoomLbl" class="lbl">100%</span>\n      <button id="zoomIn" class="toolbtn" type="button">+</button>\n      <button id="zoomReset" class="toolbtn" type="button">Reset</button>\n    </div>\n    <span id="note">Draw freely — you can add multiple pages, reorder/delete pages, then click 💾 Save drawing.</span>\n  </div>\n</div>\n<script>\n(function () {\n  var canvas = document.getElementById("pad");\n  var ctx = canvas.getContext("2d");\n  var stage = document.getElementById("stage");\n  var gridOverlay = document.getElementById("gridOverlay");\n  var hint = document.getElementById("hint");\n  var note = document.getElementById("note");\n  var sizeInput = document.getElementById("size");\n  var penBtn = document.getElementById("pen");\n  var eraserBtn = document.getElementById("eraser");\n  var pageSel = document.getElementById("pageSel");\n  var gridChk = document.getElementById("gridChk");\n  var zoomLbl = document.getElementById("zoomLbl");\n\n  var drawing = false;\n  var lastX = 0, lastY = 0;\n  var hasInk = false;\n  var tool = "pen";\n  var zoom = 1.0;\n  var MAX_PAGES = 10;\n  var pages = [""];\n  var cur = 0;\n  var lastSent = null;\n  var lastExternal = null;\n  var initialized = false;\n\n  function hardenParent() {\n    try {\n      var P = window.parent;\n      var doc = P && P.document;\n      if (!doc) return;\n      if (!doc.getElementById("af5353-pad-noselect")) {\n        var st = doc.createElement("style");\n        st.id = "af5353-pad-noselect";\n        st.textContent = "body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; }";\n        (doc.head || doc.documentElement).appendChild(st);\n      }\n      if (!P.__af5353PadHarden) {\n        P.__af5353PadHarden = true;\n        doc.addEventListener("selectstart", function (e) { e.preventDefault(); }, true);\n        doc.addEventListener("contextmenu", function (e) { e.preventDefault(); }, true);\n      }\n    } catch (e) {}\n  }\n  function clearParentSelection() {\n    try {\n      var P = window.parent;\n      if (P && P.getSelection) { P.getSelection().removeAllRanges(); }\n    } catch (e) {}\n  }\n  hardenParent();\n\n  function setNote(msg, isError) {\n    note.textContent = msg;\n    note.style.color = isError ? "#c0392b" : "#7b8a9c";\n  }\n  function setSavedNote(msg) {\n    note.textContent = msg;\n    note.style.color = "#1e8449";\n  }\n\n  function setFrame() {\n    try {\n      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 500 }, "*");\n    } catch (e) {}\n  }\n\n  function sendValue(imgs) {\n    lastSent = JSON.stringify(imgs);\n    try {\n      window.parent.postMessage({\n        isStreamlitMessage: true,\n        type: "streamlit:setComponentValue",\n        value: { images: imgs },\n        dataType: "json"\n      }, "*");\n    } catch (e) {}\n  }\n\n  function cssStrokeWidth() {\n    var v = parseFloat(sizeInput.value);\n    if (isNaN(v)) v = 1.6;\n    return (tool === "eraser") ? Math.max(8, v * 6) : v;\n  }\n  function applyStrokeStyle() {\n    var r = canvas.getBoundingClientRect();\n    var scaleX = canvas.width / Math.max(1, r.width);\n    var scaleY = canvas.height / Math.max(1, r.height);\n    var scale = (scaleX + scaleY) / 2.0;\n    ctx.lineCap = "round";\n    ctx.lineJoin = "round";\n    ctx.lineWidth = cssStrokeWidth() * scale;\n    ctx.strokeStyle = (tool === "eraser") ? "#ffffff" : "#12233f";\n  }\n  function clearCanvas() {\n    ctx.fillStyle = "#ffffff";\n    ctx.fillRect(0, 0, canvas.width, canvas.height);\n    hasInk = false;\n    applyStrokeStyle();\n  }\n  function loadImageToCanvas(dataUrl, done) {\n    if (!dataUrl) {\n      clearCanvas();\n      hint.style.display = "block";\n      hint.textContent = "Draw here with mouse / finger / stylus";\n      if (done) done();\n      return;\n    }\n    var img = new Image();\n    img.onload = function () {\n      ctx.fillStyle = "#ffffff";\n      ctx.fillRect(0, 0, canvas.width, canvas.height);\n      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);\n      hasInk = true;\n      hint.style.display = "none";\n      applyStrokeStyle();\n      if (done) done();\n    };\n    img.onerror = function () { clearCanvas(); if (done) done(); };\n    img.src = dataUrl;\n  }\n\n  function refreshPageUI() {\n    pageSel.innerHTML = "";\n    for (var i = 0; i < pages.length; i++) {\n      var opt = document.createElement("option");\n      opt.value = String(i);\n      opt.text = "Page " + (i + 1) + " / " + pages.length;\n      pageSel.appendChild(opt);\n    }\n    pageSel.value = String(cur);\n    document.getElementById("prevPage").disabled = (cur <= 0);\n    document.getElementById("nextPage").disabled = (cur >= pages.length - 1);\n    document.getElementById("upPage").disabled = (cur <= 0);\n    document.getElementById("downPage").disabled = (cur >= pages.length - 1);\n    document.getElementById("delPage").textContent = (pages.length <= 1) ? "🗑 Clear page" : "🗑 Delete page";\n  }\n\n  function syncCurrentPage() {\n    pages[cur] = hasInk ? canvas.toDataURL("image/png") : "";\n  }\n\n  function loadPage(index) {\n    cur = Math.max(0, Math.min(pages.length - 1, index));\n    refreshPageUI();\n    loadImageToCanvas(pages[cur] || "");\n    if (pages[cur]) {\n      setSavedNote("Showing page " + (cur + 1) + " of " + pages.length + ". Draw to edit it.");\n    } else {\n      setNote("Blank page " + (cur + 1) + " of " + pages.length + ". Draw here.", false);\n    }\n  }\n\n  function setZoom(z) {\n    zoom = Math.max(0.5, Math.min(2.5, z));\n    stage.style.width = (zoom * 100) + "%";\n    stage.style.height = Math.round(330 * zoom) + "px";\n    zoomLbl.textContent = Math.round(zoom * 100) + "%";\n    applyStrokeStyle();\n  }\n\n  function setTool(t) {\n    tool = t;\n    penBtn.classList.toggle("active", t === "pen");\n    eraserBtn.classList.toggle("active", t === "eraser");\n    applyStrokeStyle();\n    if (hint.style.display !== "none") {\n      hint.textContent = (t === "eraser")\n        ? "Eraser: drag over ink to erase"\n        : "Draw here with mouse / finger / stylus";\n    }\n  }\n  penBtn.addEventListener("click", function () { setTool("pen"); });\n  eraserBtn.addEventListener("click", function () { setTool("eraser"); });\n  sizeInput.addEventListener("input", applyStrokeStyle);\n\n  function pos(ev) {\n    var r = canvas.getBoundingClientRect();\n    var sx = canvas.width / Math.max(1, r.width);\n    var sy = canvas.height / Math.max(1, r.height);\n    return { x: (ev.clientX - r.left) * sx, y: (ev.clientY - r.top) * sy };\n  }\n\n  canvas.addEventListener("pointerdown", function (ev) {\n    clearParentSelection();\n    drawing = true;\n    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}\n    applyStrokeStyle();\n    var p = pos(ev);\n    lastX = p.x; lastY = p.y;\n    ctx.beginPath();\n    ctx.moveTo(p.x, p.y);\n    ctx.lineTo(p.x + 0.1, p.y + 0.1);\n    ctx.stroke();\n    if (tool !== "eraser") hasInk = true;\n    hint.style.display = "none";\n    setNote("Drawing… click 💾 Save drawing when finished.");\n    ev.preventDefault();\n  });\n\n  canvas.addEventListener("pointermove", function (ev) {\n    if (!drawing) return;\n    var points = (ev.getCoalescedEvents && ev.getCoalescedEvents().length) ? ev.getCoalescedEvents() : [ev];\n    for (var i = 0; i < points.length; i++) {\n      var p = pos(points[i]);\n      ctx.beginPath();\n      ctx.moveTo(lastX, lastY);\n      ctx.lineTo(p.x, p.y);\n      ctx.stroke();\n      lastX = p.x; lastY = p.y;\n    }\n    ev.preventDefault();\n  });\n\n  function finishStroke() {\n    if (!drawing) return;\n    drawing = false;\n    setTimeout(clearParentSelection, 50);\n    setNote("Unsaved changes — click 💾 Save drawing to attach this drawing.");\n  }\n  canvas.addEventListener("pointerup", finishStroke);\n  canvas.addEventListener("pointercancel", finishStroke);\n  window.addEventListener("pointerup", finishStroke);\n\n  document.getElementById("clear").addEventListener("click", function () {\n    clearCanvas();\n    hint.style.display = "block";\n    hint.textContent = (tool === "eraser")\n      ? "Eraser: drag over ink to erase"\n      : "Draw here with mouse / finger / stylus";\n    setNote("Cleared this page — click 💾 Save drawing to apply.", true);\n  });\n\n  document.getElementById("save").addEventListener("click", function () {\n    syncCurrentPage();\n    sendValue(pages.slice());\n    setSavedNote("✓ Saved " + pages.length + " page(s). You can continue editing and save again.");\n  });\n\n  document.getElementById("prevPage").addEventListener("click", function () {\n    if (cur > 0) { syncCurrentPage(); loadPage(cur - 1); }\n  });\n  document.getElementById("nextPage").addEventListener("click", function () {\n    if (cur < pages.length - 1) { syncCurrentPage(); loadPage(cur + 1); }\n  });\n  pageSel.addEventListener("change", function () {\n    var n = parseInt(pageSel.value, 10);\n    if (!isNaN(n) && n !== cur) { syncCurrentPage(); loadPage(n); }\n  });\n  document.getElementById("addPage").addEventListener("click", function () {\n    if (pages.length >= MAX_PAGES) { setNote("Maximum " + MAX_PAGES + " pages per question.", true); return; }\n    syncCurrentPage();\n    pages.push("");\n    loadPage(pages.length - 1);\n    refreshPageUI();\n    setNote("New blank page added — draw, then click 💾 Save drawing.", false);\n  });\n  document.getElementById("delPage").addEventListener("click", function () {\n    syncCurrentPage();\n    if (pages.length <= 1) {\n      pages = [""];\n      loadPage(0);\n      setNote("Cleared the only page — click 💾 Save drawing to apply.", true);\n      return;\n    }\n    pages.splice(cur, 1);\n    cur = Math.min(cur, pages.length - 1);\n    loadPage(cur);\n    setNote("Page deleted — click 💾 Save drawing to apply.", true);\n  });\n  document.getElementById("upPage").addEventListener("click", function () {\n    if (cur <= 0) return;\n    syncCurrentPage();\n    var tmp = pages[cur - 1]; pages[cur - 1] = pages[cur]; pages[cur] = tmp;\n    cur = cur - 1;\n    loadPage(cur);\n    setNote("Page moved up — click 💾 Save drawing to apply.", false);\n  });\n  document.getElementById("downPage").addEventListener("click", function () {\n    if (cur >= pages.length - 1) return;\n    syncCurrentPage();\n    var tmp = pages[cur + 1]; pages[cur + 1] = pages[cur]; pages[cur] = tmp;\n    cur = cur + 1;\n    loadPage(cur);\n    setNote("Page moved down — click 💾 Save drawing to apply.", false);\n  });\n\n  gridChk.addEventListener("change", function () {\n    gridOverlay.style.display = gridChk.checked ? "block" : "none";\n  });\n  document.getElementById("zoomOut").addEventListener("click", function () { setZoom(zoom - 0.25); });\n  document.getElementById("zoomIn").addEventListener("click", function () { setZoom(zoom + 0.25); });\n  document.getElementById("zoomReset").addEventListener("click", function () { setZoom(1.0); });\n\n  function normalizeImages(v) {\n    if (Array.isArray(v)) return v.filter(function (x) { return typeof x === "string" && x; });\n    if (v && typeof v === "object" && Array.isArray(v.images)) {\n      return v.images.filter(function (x) { return typeof x === "string" && x; });\n    }\n    if (typeof v === "string" && v) return [v];\n    return [];\n  }\n\n  window.addEventListener("message", function (event) {\n    var data = event.data;\n    if (!data || data.type !== "streamlit:render") return;\n    var args = data.args || {};\n    setFrame();\n    var incoming = normalizeImages(args.value);\n    var incomingKey = JSON.stringify(incoming);\n    if (!initialized) {\n      initialized = true;\n      lastExternal = incomingKey;\n      pages = incoming.length ? incoming.slice() : [""];\n      cur = 0;\n      refreshPageUI();\n      loadPage(0);\n    } else if (incomingKey !== lastExternal) {\n      lastExternal = incomingKey;\n      pages = incoming.length ? incoming.slice() : [""];\n      cur = 0;\n      refreshPageUI();\n      loadPage(0);\n    }\n  });\n\n  refreshPageUI();\n  clearCanvas();\n  setFrame();\n  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });\n  document.addEventListener("selectstart", function (e) { e.preventDefault(); });\n  document.addEventListener("dragstart", function (e) { e.preventDefault(); });\n  window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");\n  setFrame();\n})();\n</script>\n</body>\n</html>\n'
 _DRAWING_DIR = Path(tempfile.gettempdir()) / "af5353_drawing_pad"
 try:
     _DRAWING_DIR.mkdir(parents=True, exist_ok=True)
     (_DRAWING_DIR / "index.html").write_text(_DRAWING_PAD_HTML, encoding="utf-8")
     _drawing_pad_component = components.declare_component(
-        "drawing_pad_v3", path=str(_DRAWING_DIR))
+        "drawing_pad_v4", path=str(_DRAWING_DIR))
 except Exception:
     _drawing_pad_component = None
 
 
-def _drawing_pad_widget(key, initial_image="", height=405):
-    """Custom handwriting canvas component; returns the latest data-URL string or None."""
+def _drawing_pad_widget(key, initial_image=None, height=500):
+    """Custom multi-page handwriting canvas; returns list of page data URLs or None."""
     if _drawing_pad_component is None:
         return None
+    imgs = initial_image
+    if isinstance(imgs, str):
+        imgs = [imgs] if imgs else []
+    if not isinstance(imgs, list):
+        imgs = []
     try:
-        val = _drawing_pad_component(key=key, value=initial_image or "",
-                                     height=height, default=None)
+        val = _drawing_pad_component(key=key, value=imgs, height=height, default=None)
     except Exception:
         return None
     if isinstance(val, dict):
+        images = val.get("images")
+        if isinstance(images, list):
+            return [str(x) for x in images if isinstance(x, str) and x]
         img = val.get("image")
-        return img if isinstance(img, str) else None
+        return [img] if isinstance(img, str) and img else []
+    if isinstance(val, list):
+        return [str(x) for x in val if isinstance(x, str) and x]
     if isinstance(val, str):
-        return val
+        return [val] if val else []
     return None
 
 
@@ -727,9 +763,8 @@ def _render_exercise(user, ex_id):
                     "materials here (they are stored separately from your answer).")
         else:
             existing_photos = db.get_response_photos(conn, ex_id, uid)
-            # Do NOT download Google Drive handwriting/photos while rendering the question page
-            existing_hw_local = (resp.get("handwriting") or "") if resp else ""
-            has_drive_hw = bool(resp and resp.get("handwriting_file_id") and not existing_hw_local)
+            existing_hw_pages = _parse_hw_pages(resp, allow_drive=False)
+            has_drive_hw = bool(resp and resp.get("handwriting_file_id") and not existing_hw_pages)
             if existing_photos:
                 names = ", ".join(str(p.get("filename") or "photo") for p in existing_photos)
                 st.caption(f"Current attached photo(s): {names}. Upload new photos below to replace "
@@ -750,27 +785,29 @@ def _render_exercise(user, ex_id):
                         st.warning(f"Could not read photo {getattr(f, 'name', '')}: {exc}")
 
             st.markdown("**✍️ Handwriting area (optional)**")
+            if existing_hw_pages:
+                st.caption(f"{len(existing_hw_pages)} saved handwriting page(s) loaded in the pad below. "
+                           "Use Prev/Next, New page, Delete page, Move up/down, Grid and Zoom, then click "
+                           "💾 Save drawing, and finally click 📤 Upload / Update materials.")
             if has_drive_hw:
-                st.caption("A saved handwriting image is already on Google Drive. Draw below to "
-                           "replace it (or tick 'Clear saved handwriting' below), then click "
-                           "Upload / Update materials.")
+                st.caption("A saved handwriting image is already on Google Drive. Draw below to replace it "
+                           "(or tick 'Clear saved handwriting' below), then click Upload / Update materials.")
             hw_ret = _drawing_pad_widget(
                 f"hw_{ex_id}_{uid}_{'t' if is_test_role else 's'}",
-                initial_image=existing_hw_local or "")
-            current_hw = hw_ret if hw_ret is not None else (existing_hw_local or "")
-            if hw_ret is None and existing_hw_local:
-                st.caption("Your saved handwriting is loaded above; draw to edit it, or click Clear.")
+                initial_image=existing_hw_pages)
+            current_hw_pages = hw_ret if hw_ret is not None else list(existing_hw_pages)
             clear_hw = False
-            if has_drive_hw or existing_hw_local:
-                clear_hw = st.checkbox("Clear saved handwriting", value=False,
+            if has_drive_hw or existing_hw_pages:
+                clear_hw = st.checkbox("Clear saved handwriting (all pages)", value=False,
                                        key=f"clear_hw_{ex_id}_{uid}")
 
             if st.button("📤 Upload / Update materials", key=f"materials_{ex_id}_{uid}"):
-                effective_hw = "" if clear_hw else current_hw
+                effective_pages = [] if clear_hw else [p for p in current_hw_pages if isinstance(p, str) and p]
                 new_photos = bool(photo_payload)
-                hw_changed = (effective_hw or "") != (existing_hw_local or "")
-                if has_drive_hw and not clear_hw and (hw_ret is None or current_hw == existing_hw_local):
-                    # no new drawing and not clearing -> keep existing Drive handwriting
+                existing_json = json.dumps(existing_hw_pages, ensure_ascii=False) if existing_hw_pages else ""
+                effective_json = json.dumps(effective_pages, ensure_ascii=False) if effective_pages else ""
+                hw_changed = effective_json != existing_json
+                if has_drive_hw and not clear_hw and (hw_ret is None or current_hw_pages == existing_hw_pages):
                     hw_changed = False
                 if not new_photos and not hw_changed:
                     st.warning("Choose new photo(s) or edit your handwriting (or tick Clear) before uploading materials.")
@@ -780,26 +817,16 @@ def _render_exercise(user, ex_id):
                         handwriting_arg = None
                         handwriting_file_arg = None
                         if google_drive.drive_enabled():
-                            with st.spinner("Uploading materials to Google Drive..."):
+                            with st.spinner("Uploading photos to Google Drive..."):
                                 if photo_payload:
                                     photos_for_db = _drive_upload_payloads(photo_payload,
                                                                            student_id=uid,
                                                                            exercise_id=ex_id)
-                                if hw_changed:
-                                    if effective_hw:
-                                        if effective_hw.startswith("data:image") and "," in effective_hw:
-                                            head, b64part = effective_hw.split(",", 1)
-                                            hw_mime = head.split(";")[0].replace("data:", "") or "image/png"
-                                            hw_raw = base64.b64decode(b64part)
-                                            handwriting_file_arg = google_drive.upload_bytes(
-                                                hw_raw, "handwriting.png", hw_mime,
-                                                student_id=uid, exercise_id=ex_id)
-                                    else:
-                                        handwriting_file_arg = ""
                         else:
                             photos_for_db = photo_payload or None
-                            if hw_changed:
-                                handwriting_arg = effective_hw
+                        if hw_changed:
+                            handwriting_arg = effective_json
+                            handwriting_file_arg = ""
                         db.update_response_materials(conn, ex_id, uid,
                                                      photos=photos_for_db,
                                                      handwriting=handwriting_arg,
@@ -877,11 +904,9 @@ def _render_student_review(user):
                     if vphotos:
                         _show_photos(vphotos, width=260)
                     if has_vhw:
-                        hwurl = _handwriting_data_url(vr)
-                        if hwurl:
-                            hwp = _data_url_to_photo(hwurl, "handwriting.png")
-                            if hwp:
-                                _show_photos([hwp], width=260)
+                        hw_photos = _handwriting_photo_dicts(vr)
+                        if hw_photos:
+                            _show_photos(hw_photos, width=260)
             else:
                 st.caption("No photos / handwriting attached to this question.")
 
@@ -923,11 +948,7 @@ def _render_student_review(user):
                         for r in sel_rows:
                             ex_lookup[r["ex_id"]] = db.get_exercise(conn, r["ex_id"])
                             ph = [_photo_with_data(p) for p in photos_by_ex[r["ex_id"]]]
-                            hwurl = _handwriting_data_url(r)
-                            if hwurl:
-                                hwp = _data_url_to_photo(hwurl, "handwriting.png")
-                                if hwp:
-                                    ph.append(hwp)
+                            ph.extend(_handwriting_photo_dicts(r))
                             photos_lookup[(r["ex_id"], uid)] = ph
                         tp = db.get_total_points(conn, uid, lecture=lec)
                         pdf_bytes = build_review_pdf(user, sel_rows, ex_lookup, photos_lookup,
@@ -1532,7 +1553,7 @@ def _page_live_queue(staff):
 
 
 def _render_teacher_solution_ui(conn, ex_id, staff, key_prefix="resp"):
-    """Teacher/TA-only optional answer, photos and handwriting for one exercise."""
+    """Teacher/TA-only optional answer, photos and multi-page handwriting for one exercise."""
     st.markdown("---")
     st.markdown("#### 🧑‍🏫 Teacher's answer, photos & handwriting (teacher/TA only)")
     if True:
@@ -1544,7 +1565,7 @@ def _render_teacher_solution_ui(conn, ex_id, staff, key_prefix="resp"):
         def _is_hw(p):
             return "handwriting" in str(p.get("filename") or "").lower()
         t_photos_existing = [p for p in t_all if not _is_hw(p)]
-        t_hw_row = next((p for p in t_all if _is_hw(p)), None)
+        t_hw_rows = [p for p in t_all if _is_hw(p)]
 
         if t_photos_existing:
             names = ", ".join(str(p.get("filename") or "photo") for p in t_photos_existing)
@@ -1562,23 +1583,25 @@ def _render_teacher_solution_ui(conn, ex_id, staff, key_prefix="resp"):
         t_clear = st.checkbox("Remove existing teacher photos", value=False,
                               key=f"teacher_clear_{key_prefix}_{ex_id}") if t_photos_existing else False
 
-        # ---- Teacher handwriting pad ----
-        existing_hw_url = ""
-        if t_hw_row is not None:
-            b64 = t_hw_row.get("data_b64") or ""
-            if not b64 and t_hw_row.get("drive_file_id"):
-                b64 = _photo_data_b64(t_hw_row)
+        # ---- Teacher multi-page handwriting pad ----
+        existing_hw_pages = []
+        for row in t_hw_rows:
+            b64 = row.get("data_b64") or ""
+            if not b64 and row.get("drive_file_id"):
+                b64 = _photo_data_b64(row)
             if b64:
-                mime = t_hw_row.get("mime") or "image/png"
-                existing_hw_url = f"data:{mime};base64,{b64}"
+                mime = row.get("mime") or "image/png"
+                existing_hw_pages.append(f"data:{mime};base64,{b64}")
         st.markdown("**✍️ Teacher handwriting (optional)**")
-        if t_hw_row is not None:
-            st.caption("A saved teacher handwriting image is loaded above; draw to edit it or clear it.")
+        if len(existing_hw_pages) > 0:
+            st.caption(f"{len(existing_hw_pages)} saved teacher handwriting page(s) loaded below. "
+                       "Use Prev/Next, New page, Delete page, Move up/down, Grid and Zoom, then click "
+                       "💾 Save drawing, and finally click 💾 Save teacher answer / photos.")
         hw_ret = _drawing_pad_widget(f"teacher_hw_{key_prefix}_{ex_id}",
-                                     initial_image=existing_hw_url)
-        current_hw = hw_ret if hw_ret is not None else existing_hw_url
-        t_clear_hw = st.checkbox("Clear saved teacher handwriting", value=False,
-                                 key=f"teacher_clear_hw_{key_prefix}_{ex_id}") if t_hw_row is not None else False
+                                     initial_image=existing_hw_pages)
+        current_hw_pages = hw_ret if hw_ret is not None else list(existing_hw_pages)
+        t_clear_hw = st.checkbox("Clear saved teacher handwriting (all pages)", value=False,
+                                 key=f"teacher_clear_hw_{key_prefix}_{ex_id}") if t_hw_rows else False
 
         if st.button("💾 Save teacher answer / photos", key=f"teacher_save_{key_prefix}_{ex_id}"):
             try:
@@ -1588,7 +1611,6 @@ def _render_teacher_solution_ui(conn, ex_id, staff, key_prefix="resp"):
                         payload.append(_prepare_photo(f))
                     except Exception as fe:
                         st.warning(f"Could not read photo {getattr(f, 'name', '')}: {fe}")
-                # uploaded photos
                 if payload:
                     if google_drive.drive_enabled():
                         with st.spinner("Uploading teacher photos to Google Drive..."):
@@ -1600,17 +1622,21 @@ def _render_teacher_solution_ui(conn, ex_id, staff, key_prefix="resp"):
                     uploaded_rows = []
                 else:
                     uploaded_rows = [dict(p) for p in t_photos_existing]
-                # handwriting
-                effective_hw = "" if t_clear_hw else (current_hw or "")
-                hw_changed = (effective_hw or "") != (existing_hw_url or "")
+
+                effective_pages = [] if t_clear_hw else [p for p in current_hw_pages if isinstance(p, str) and p]
+                existing_json = json.dumps(existing_hw_pages, ensure_ascii=False) if existing_hw_pages else ""
+                effective_json = json.dumps(effective_pages, ensure_ascii=False) if effective_pages else ""
+                hw_changed = effective_json != existing_json
                 final_photos = list(uploaded_rows)
-                if effective_hw:
-                    if t_hw_row is not None and not hw_changed:
-                        final_photos.append(dict(t_hw_row))
+                if effective_pages:
+                    if t_hw_rows and not hw_changed:
+                        final_photos.extend([dict(r) for r in t_hw_rows])
                     else:
-                        hwp = _data_url_to_photo(effective_hw, "handwriting.png")
-                        if hwp:
-                            final_photos.append(hwp)
+                        for idx, url in enumerate(effective_pages, start=1):
+                            fname = f"handwriting_{idx}.png" if len(effective_pages) > 1 else "handwriting.png"
+                            hwp = _data_url_to_photo(url, fname)
+                            if hwp:
+                                final_photos.append(hwp)
                 db.save_teacher_solution(conn, ex_id, t_ans.strip(),
                                          photos=final_photos,
                                          updated_by=staff["user_id"])
@@ -1718,7 +1744,9 @@ def _page_responses(staff):
                         _show_photos(pr_photos, width=280)
                         if pr.get("handwriting") or pr.get("handwriting_file_id"):
                             st.caption("Handwriting:")
-                            _show_handwriting(_handwriting_data_url(pr), width=300)
+                            hw_photos = _handwriting_photo_dicts(pr)
+                            if hw_photos:
+                                _show_photos(hw_photos, width=300)
         else:
             st.info("No responses yet.")
     finally:
@@ -1995,11 +2023,7 @@ def _page_teacher_report(staff):
                                 plist = []
                                 if include_images:
                                     plist = [_photo_with_data(p) for p in raw_photos.get((ex_id, uid), [])]
-                                    hwurl = _handwriting_data_url(r)
-                                    if hwurl:
-                                        hwp = _data_url_to_photo(hwurl, "handwriting.png")
-                                        if hwp:
-                                            plist.append(hwp)
+                                    plist.extend(_handwriting_photo_dicts(r))
                                 photos_lookup[(ex_id, uid)] = plist
                         total_students = len(db.list_students(conn, include_test=False))
                         pdf_bytes = build_teacher_report_pdf(

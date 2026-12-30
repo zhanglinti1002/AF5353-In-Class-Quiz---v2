@@ -1,0 +1,424 @@
+{
+  "lecture": "1",
+  "lecture_title": "Lecture 1: Introduction of Financial Markets and Financial Assets",
+  "exercises": [
+    {
+      "ex_id": "1.1",
+      "lecture": "1",
+      "order_no": 1,
+      "title": "Components of Expected Return",
+      "qtype": "multi",
+      "question": "Under which conditions will investors demand a higher expected return on an investment? (Select all that apply.)",
+      "options": [
+        {
+          "key": "A",
+          "text": "When one is more eager to consume now."
+        },
+        {
+          "key": "B",
+          "text": "When we expect deflation."
+        },
+        {
+          "key": "C",
+          "text": "When there is greater uncertainty in the future payoff from the investment."
+        }
+      ],
+      "correct": [
+        "A",
+        "C"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "A and C are correct: A = higher time preference / more eager to consume now means investors require more compensation for deferring consumption (higher real rate / time value); C = greater uncertainty requires a higher risk premium. B is incorrect: expecting deflation lowers the inflation compensation and hence the nominal required return.",
+      "reference_answer": "A and C. A: being more eager to consume now means a higher time preference, so investors require more compensation for deferring consumption (higher real rate / time value); C: greater uncertainty in future payoffs requires a higher risk premium. B is incorrect: expected deflation lowers inflation compensation and hence the nominal required return."
+    },
+    {
+      "ex_id": "1.2",
+      "lecture": "1",
+      "order_no": 2,
+      "title": "Decomposition of Investment Risk",
+      "qtype": "multi",
+      "question": "Which of the following events cause systematic variation in asset values? (Select all that apply.)",
+      "options": [
+        {
+          "key": "A",
+          "text": "COVID-19 pandemic"
+        },
+        {
+          "key": "B",
+          "text": "Labor strike at a single company"
+        },
+        {
+          "key": "C",
+          "text": "Climate change risk"
+        },
+        {
+          "key": "D",
+          "text": "High investor sentiment toward AI that may trigger an asset bubble burst"
+        },
+        {
+          "key": "E",
+          "text": "Resignation of a CEO due to a personal affair"
+        }
+      ],
+      "correct": [
+        "A",
+        "C",
+        "D"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Systematic events affect the whole market/economy (pandemic, climate risk, market-wide sentiment/bubble). Firm-specific events (strike, CEO resignation) are unsystematic.",
+      "reference_answer": "A, C and D. The COVID-19 pandemic, climate change risk and market-wide AI sentiment/bubble are systematic risks affecting the whole market/economy. B (labor strike at a single company) and E (CEO resignation due to a personal affair) are firm-specific / unsystematic events."
+    },
+    {
+      "ex_id": "1.3",
+      "lecture": "1",
+      "order_no": 3,
+      "title": "Portfolio Management",
+      "qtype": "dropdown",
+      "question": "Which layer of decision—asset allocation or security selection—is generally the more important determinant of investment performance? (Select one.)",
+      "items": [],
+      "options": [
+        {
+          "key": "asset_allocation",
+          "text": "Asset allocation"
+        },
+        {
+          "key": "security_selection",
+          "text": "Security selection"
+        }
+      ],
+      "correct": "asset_allocation",
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Asset allocation is the more important determinant because of the power of diversification: strategic asset-class weights explain most of the variation in portfolio returns over time.",
+      "reference_answer": "Asset allocation. Strategic asset-class weights explain most of the variation in portfolio returns over time; because of diversification, asset allocation is generally the more important determinant of investment performance than security selection."
+    },
+    {
+      "ex_id": "1.4",
+      "lecture": "1",
+      "order_no": 4,
+      "title": "Investment and Other Financial Market Behavior",
+      "qtype": "matching",
+      "question": "Match each scenario (1–4) with the best label: Investment, Speculation, Arbitrage, or Hedging. Use each label once.",
+      "items": [
+        "Scenario 1: Getting caught up in AI hype and borrowing money to buy AI stocks for a quick price gain, relying on momentum rather than fundamental valuation.",
+        "Scenario 2: An exporter expecting USD revenue sells USD forward contracts to lock in its home-currency cash flow against exchange-rate swings.",
+        "Scenario 3: Buying a diversified equity index fund to build long-term retirement wealth based on expected cash flows and risk tolerance.",
+        "Scenario 4: Buying a stock on one exchange at $50.00 while simultaneously selling the identical cross-listed share on another exchange at $50.25 with no net capital tied up."
+      ],
+      "options": [
+        {
+          "key": "investment",
+          "text": "Investment"
+        },
+        {
+          "key": "speculation",
+          "text": "Speculation"
+        },
+        {
+          "key": "arbitrage",
+          "text": "Arbitrage"
+        },
+        {
+          "key": "hedging",
+          "text": "Hedging"
+        }
+      ],
+      "correct": [
+        "speculation",
+        "hedging",
+        "investment",
+        "arbitrage"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "1 = Speculation; 2 = Hedging; 3 = Investment; 4 = Arbitrage.",
+      "reference_answer": "1 → Speculation (AI hype, borrowing money for a quick price gain on momentum rather than fundamentals); 2 → Hedging (exporter sells USD forward to lock in home-currency cash flow against FX swings); 3 → Investment (diversified equity index fund for long-term retirement based on expected cash flows and risk tolerance); 4 → Arbitrage (buy at $50.00 and simultaneously sell the identical cross-listed share at $50.25 with no net capital tied up)."
+    },
+    {
+      "ex_id": "1.5",
+      "lecture": "1",
+      "order_no": 5,
+      "title": "Common Misconceptions About Investment",
+      "qtype": "tf_multi",
+      "question": "Are the following statements True or False? (Tick True or False for each statement.)",
+      "items": [
+        "1. Investments guarantee more consumption in the future.",
+        "2. Investments with higher risk must have higher returns.",
+        "3. Investments with higher total risk must have higher expected return."
+      ],
+      "options": [],
+      "correct": [
+        false,
+        false,
+        false
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "All False: investments are uncertain, not guaranteed; risk is not always rewarded ex post; only systematic risk (not total risk) is priced in equilibrium.",
+      "reference_answer": "All False. 1 False — investments are uncertain and do not guarantee more future consumption; 2 False — higher risk does not always deliver higher realized returns ex post; 3 False — only systematic (non-diversifiable) risk is priced in equilibrium, not total risk."
+    },
+    {
+      "ex_id": "1.6",
+      "lecture": "1",
+      "order_no": 6,
+      "title": "Financial Assets vs. Real Assets",
+      "qtype": "multi",
+      "question": "Which of the following are financial assets? (Select all that apply.)",
+      "items": [],
+      "options": [
+        {
+          "key": "A",
+          "text": "Cash"
+        },
+        {
+          "key": "B",
+          "text": "A laptop"
+        },
+        {
+          "key": "C",
+          "text": "Apple Inc.'s stocks"
+        },
+        {
+          "key": "D",
+          "text": "A mortgage loan"
+        },
+        {
+          "key": "E",
+          "text": "The copyright of the textbook"
+        },
+        {
+          "key": "F",
+          "text": "A master's degree of PolyU"
+        }
+      ],
+      "correct": [
+        "A",
+        "C",
+        "D"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Financial assets are claims on real assets or income: A Cash, C Apple stocks, D mortgage loan. B laptop (tangible), E copyright (intangible), F master's degree (human capital) are real assets.",
+      "reference_answer": "A, C and D. Cash, Apple Inc.'s stocks and a mortgage loan are financial assets (claims on real assets or income). A laptop (tangible), the copyright of a textbook (intangible) and a PolyU master's degree (human capital) are real assets."
+    },
+    {
+      "ex_id": "1.7",
+      "lecture": "1",
+      "order_no": 7,
+      "title": "Direct vs. Indirect Investing",
+      "qtype": "matching",
+      "question": "For each investor profile below, choose Direct investing or Indirect investing.",
+      "items": [
+        "1. Full-time worker with limited time and no prior finance knowledge.",
+        "2. Experienced investor wanting full stock control.",
+        "3. Student with HK$5,000 seeking broad diversification across many assets.",
+        "4. Wealthy investor concerned about fund managers acting in their own interest."
+      ],
+      "options": [
+        {
+          "key": "direct",
+          "text": "Direct investing"
+        },
+        {
+          "key": "indirect",
+          "text": "Indirect investing"
+        }
+      ],
+      "correct": [
+        "indirect",
+        "direct",
+        "indirect",
+        "direct"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "1 Indirect; 2 Direct; 3 Indirect; 4 Direct.",
+      "reference_answer": "1 → Indirect investing (full-time worker, limited time/no prior finance knowledge); 2 → Direct investing (experienced investor wanting full stock control); 3 → Indirect investing (student with HK$5,000 seeking broad diversification); 4 → Direct investing (wealthy investor concerned about managers acting in their own interest)."
+    },
+    {
+      "ex_id": "1.8",
+      "lecture": "1",
+      "order_no": 8,
+      "title": "Bond Investment: Yield Ranking",
+      "qtype": "matching",
+      "question": "Which debt instrument has the lowest yield, and which has the highest yield?",
+      "items": [
+        "Lowest yield",
+        "Highest yield"
+      ],
+      "options": [
+        {
+          "key": "1",
+          "text": "1. 3-month inflation-adjusted U.S. Treasury bill"
+        },
+        {
+          "key": "2",
+          "text": "2. 3-month U.S. Treasury bill"
+        },
+        {
+          "key": "3",
+          "text": "3. 10-year U.S. Treasury bond"
+        },
+        {
+          "key": "4",
+          "text": "4. 10-year corporate bond issued by Apple"
+        },
+        {
+          "key": "5",
+          "text": "5. 10-year corporate bond issued by Peloton Interactive, Inc."
+        }
+      ],
+      "correct": [
+        "1",
+        "5"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Lowest: 1 (TIPS real yield, no inflation premium, shortest maturity, Treasury credit); Highest: 5 (long maturity + high credit risk).",
+      "reference_answer": "Lowest yield: 1 (3-month inflation-adjusted U.S. Treasury bill — real yield, no inflation premium, shortest maturity, Treasury credit). Highest yield: 5 (10-year corporate bond issued by Peloton Interactive — long maturity plus high credit risk)."
+    },
+    {
+      "ex_id": "1.9",
+      "lecture": "1",
+      "order_no": 9,
+      "title": "Public Common Equity",
+      "qtype": "mcq",
+      "question": "Which of the following best explains why the required rate of return on equity is generally greater than the required rate of return on a firm's bonds?",
+      "options": [
+        {
+          "key": "A",
+          "text": "Equity cash flows are contractually fixed, while bond payments depend on firm profits."
+        },
+        {
+          "key": "B",
+          "text": "Bondholders have priority claim on the firm's cash flows; shareholders are residual claimants and bear more risk."
+        },
+        {
+          "key": "C",
+          "text": "Equity always pays dividends, so investors demand a higher return for guaranteed income."
+        },
+        {
+          "key": "D",
+          "text": "Bond investors face unlimited downside risk if the firm goes bankrupt."
+        }
+      ],
+      "correct": "B",
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Equity holders are residual claimants with uncertain dividends and lower priority than bondholders, so they bear more risk and require a higher return.",
+      "reference_answer": "B. Bondholders have priority claim on the firm's cash flows, while shareholders are residual claimants with uncertain dividends; equity therefore bears more risk and requires a higher return. A, C and D are false."
+    },
+    {
+      "ex_id": "1.10",
+      "lecture": "1",
+      "order_no": 10,
+      "title": "Recession Asset Selection",
+      "qtype": "multi_text",
+      "question": "Suppose the market enters an economic recession. Answer the three questions below.",
+      "items": [
+        "1. Between a broad bond ETF and a broad equity ETF, which one would you generally prefer? Explain.",
+        "2. If you choose to invest in bonds, would you prefer an investment-grade bond ETF or a high-yield bond ETF? Why?",
+        "3. If you instead choose to stay in equities, would you favour a consumer discretionary ETF or a healthcare ETF? Why?"
+      ],
+      "options": [],
+      "correct": null,
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Expected: (1) Broad bond ETF (flight to safety, lower equity risk); (2) Investment-grade bond ETF (lower default risk; high-yield spreads widen in recessions); (3) Healthcare ETF (defensive sector) rather than consumer discretionary (pro-cyclical).",
+      "reference_answer": "1. Broad bond ETF — in a recession investors typically seek safety and lower equity risk. 2. Investment-grade bond ETF — lower default risk; high-yield bond spreads widen in recessions. 3. Healthcare ETF — defensive sector, whereas consumer discretionary is pro-cyclical and more exposed to a recession."
+    },
+    {
+      "ex_id": "1.11",
+      "lecture": "1",
+      "order_no": 11,
+      "title": "Alternative Investments: True or False",
+      "qtype": "tf_multi",
+      "question": "Are the following statements True or False?",
+      "items": [
+        "1. Alternatives can offer more flexible, non-linear payoffs than long-only stocks and bonds.",
+        "2. Low correlation with stocks and bonds helps improve portfolio diversification.",
+        "3. Alternatives can help manage macro risks such as inflation or market crises.",
+        "4. Alternatives always have higher liquidity and lower fees than public equities.",
+        "5. Alternatives guarantee positive returns during every market downturn."
+      ],
+      "options": [],
+      "correct": [
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "1 True; 2 True; 3 True; 4 False (alternatives typically have lower liquidity and higher fees); 5 False (no guarantee).",
+      "reference_answer": "1 True; 2 True; 3 True; 4 False — alternatives typically have lower liquidity and higher fees than public equities; 5 False — alternatives do not guarantee positive returns in every market downturn."
+    },
+    {
+      "ex_id": "1.12",
+      "lecture": "1",
+      "order_no": 12,
+      "title": "Financial Market Participants",
+      "qtype": "matching",
+      "question": "Match each participant (1–5) with its role (A–E).",
+      "items": [
+        "1. Investment Bank",
+        "2. Broker",
+        "3. Dealer",
+        "4. Financial Analyst",
+        "5. Credit Rating Agency"
+      ],
+      "options": [
+        {
+          "key": "A",
+          "text": "A. Matches potential buyers and sellers for a commission without trading for its own account."
+        },
+        {
+          "key": "B",
+          "text": "B. Conducts valuation and investment research to inform buy, hold, or sell decisions."
+        },
+        {
+          "key": "C",
+          "text": "C. Evaluates issuer default risk and provides credit quality information."
+        },
+        {
+          "key": "D",
+          "text": "D. Underwrites new security offerings."
+        },
+        {
+          "key": "E",
+          "text": "E. Quotes bid and ask prices from its own inventory to inject market liquidity."
+        }
+      ],
+      "correct": [
+        "D",
+        "A",
+        "E",
+        "B",
+        "C"
+      ],
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "1 Investment Bank - D; 2 Broker - A; 3 Dealer - E; 4 Financial Analyst - B; 5 Credit Rating Agency - C.",
+      "reference_answer": "1 Investment Bank → D (underwrites new security offerings); 2 Broker → A (matches potential buyers and sellers for a commission without trading for its own account); 3 Dealer → E (quotes bid and ask prices from its own inventory to inject liquidity); 4 Financial Analyst → B (valuation and investment research); 5 Credit Rating Agency → C (evaluates issuer default risk and provides credit quality information)."
+    },
+    {
+      "ex_id": "1.13",
+      "lecture": "1",
+      "order_no": 13,
+      "title": "Order Types: Dealer Quotes",
+      "qtype": "text",
+      "question": "At 09:30, four traders submit orders for Stock Y: Trader A (Market Buy), Trader B (Limit Buy at $30.00), Trader C (Limit Sell at $30.80), Trader D (Limit Buy at $29.20). Dealer quotes: 09:30 Bid $30.10 / Ask $30.40; 11:00 Bid $29.40 / Ask $29.70; 15:00 Bid $30.90 / Ask $31.20. For each trader: is the order filled (at what time), and at what exact price?",
+      "items": [],
+      "options": [],
+      "correct": null,
+      "points_participation": 1,
+      "points_correct_bonus": 1,
+      "grading_note": "Trader A: filled at 09:30 at $30.40 (market buy pays ask). Trader B: filled at 11:00 at $29.70 (limit buy $30.00, price improved at ask $29.70). Trader C: filled at 15:00 at $30.90 (limit sell $30.80, price improved at bid $30.90). Trader D: not filled (lowest ask $29.70 never reached $29.20).",
+      "reference_answer": "Trader A (Market Buy): filled at 09:30 at $30.40 (market buy pays the ask). Trader B (Limit Buy at $30.00): filled at 11:00 at $29.70 (price improved at the ask). Trader C (Limit Sell at $30.80): filled at 15:00 at $30.90 (price improved at the bid). Trader D (Limit Buy at $29.20): not filled (lowest ask $29.70 never reached $29.20)."
+    }
+  ]
+}

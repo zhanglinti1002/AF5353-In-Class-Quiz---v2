@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif; }
+  #wrap { width: 100%; }
+  #padbox { position: relative; border: 1.5px solid #b9c8db; border-radius: 8px; overflow: hidden; background: #ffffff; }
+  canvas { display: block; width: 100%; height: 330px; touch-action: none; cursor: crosshair; }
+  #hint { position: absolute; left: 12px; top: 10px; color: #9aa9bb; font-size: 13px; pointer-events: none; }
+  #bar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; flex-wrap: wrap; }
+  #tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .toolbtn { background: #f0f4fa; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;
+             padding: 6px 12px; font-size: 13px; cursor: pointer; }
+  .toolbtn:hover { background: #e2ebf6; }
+  .toolbtn.active { background: #1f3864; color: #ffffff; border-color: #1f3864; }
+  #save { background: #1e8449; color: #ffffff; border-color: #1e8449; font-weight: 700; }
+  #save:hover { background: #196f3d; }
+  .sizebox { display: flex; align-items: center; gap: 6px; color: #1f3864; font-size: 12.5px; }
+  .sizebox input[type=range] { width: 90px; }
+  #note { color: #7b8a9c; font-size: 12px; width: 100%; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="padbox">
+    <canvas id="pad" width="1200" height="540"></canvas>
+    <div id="hint">Draw here with mouse / finger / stylus</div>
+  </div>
+  <div id="bar">
+    <div id="tools">
+      <button id="pen" class="toolbtn active" type="button">✏️ Pen</button>
+      <button id="eraser" class="toolbtn" type="button">🧽 Eraser</button>
+      <span class="sizebox">
+        <label for="size">Size</label>
+        <input id="size" type="range" min="0.8" max="4" step="0.2" value="1.6" />
+      </span>
+      <button id="clear" class="toolbtn" type="button">Clear</button>
+      <button id="save" class="toolbtn" type="button">💾 Save drawing</button>
+    </div>
+    <span id="note">Draw freely — click 💾 Save drawing when finished (then Submit/Update or Save teacher answer).</span>
+  </div>
+</div>
+<script>
+(function () {
+  var canvas = document.getElementById("pad");
+  var ctx = canvas.getContext("2d");
+  var hint = document.getElementById("hint");
+  var note = document.getElementById("note");
+  var sizeInput = document.getElementById("size");
+  var penBtn = document.getElementById("pen");
+  var eraserBtn = document.getElementById("eraser");
+  var drawing = false;
+  var lastX = 0, lastY = 0;
+  var hasInk = false;
+  var tool = "pen";
+  var lastSent = null;
+  var lastExternal = null;
+  var initialized = false;
+
+  function setNote(msg, isError) {
+    note.textContent = msg;
+    note.style.color = isError ? "#c0392b" : "#7b8a9c";
+  }
+
+  function cssStrokeWidth() {
+    var v = parseFloat(sizeInput.value);
+    if (isNaN(v)) v = 1.6;
+    return (tool === "eraser") ? Math.max(8, v * 6) : v;
+  }
+
+  function applyStrokeStyle() {
+    var r = canvas.getBoundingClientRect();
+    var scaleX = canvas.width / Math.max(1, r.width);
+    var scaleY = canvas.height / Math.max(1, r.height);
+    var scale = (scaleX + scaleY) / 2.0;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.lineWidth = cssStrokeWidth() * scale;
+    ctx.strokeStyle = (tool === "eraser") ? "#ffffff" : "#12233f";
+  }
+
+  function initCanvas() {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    hasInk = false;
+    applyStrokeStyle();
+  }
+  initCanvas();
+
+  function setFrame() {
+    try {
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 405 }, "*");
+    } catch (e) {}
+  }
+
+  function sendValue(img) {
+    lastSent = img;
+    try {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value: { image: img },
+        dataType: "json"
+      }, "*");
+    } catch (e) {}
+  }
+
+  function loadImage(dataUrl) {
+    if (!dataUrl) {
+      initCanvas();
+      hint.style.display = "block";
+      hint.textContent = "Draw here with mouse / finger / stylus";
+      return;
+    }
+    var img = new Image();
+    img.onload = function () {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      hasInk = true;
+      hint.style.display = "none";
+      applyStrokeStyle();
+    };
+    img.onerror = function () { initCanvas(); };
+    img.src = dataUrl;
+  }
+
+  function setTool(t) {
+    tool = t;
+    penBtn.classList.toggle("active", t === "pen");
+    eraserBtn.classList.toggle("active", t === "eraser");
+    applyStrokeStyle();
+    if (hint.style.display !== "none") {
+      hint.textContent = (t === "eraser")
+        ? "Eraser: drag over ink to erase"
+        : "Draw here with mouse / finger / stylus";
+    }
+  }
+  penBtn.addEventListener("click", function () { setTool("pen"); });
+  eraserBtn.addEventListener("click", function () { setTool("eraser"); });
+
+  function pos(ev) {
+    var r = canvas.getBoundingClientRect();
+    var sx = canvas.width / Math.max(1, r.width);
+    var sy = canvas.height / Math.max(1, r.height);
+    return { x: (ev.clientX - r.left) * sx, y: (ev.clientY - r.top) * sy };
+  }
+
+  canvas.addEventListener("pointerdown", function (ev) {
+    drawing = true;
+    try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+    applyStrokeStyle();
+    var p = pos(ev);
+    lastX = p.x; lastY = p.y;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + 0.1, p.y + 0.1);
+    ctx.stroke();
+    if (tool !== "eraser") hasInk = true;
+    hint.style.display = "none";
+    setNote("Drawing… click 💾 Save drawing when finished.");
+    ev.preventDefault();
+  });
+
+  canvas.addEventListener("pointermove", function (ev) {
+    if (!drawing) return;
+    var p = pos(ev);
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    lastX = p.x; lastY = p.y;
+    ev.preventDefault();
+  });
+
+  function finishStroke() {
+    if (!drawing) return;
+    drawing = false;
+    setNote("Unsaved changes — click 💾 Save drawing to attach this drawing.");
+  }
+  canvas.addEventListener("pointerup", finishStroke);
+  canvas.addEventListener("pointercancel", finishStroke);
+  window.addEventListener("pointerup", finishStroke);
+
+  sizeInput.addEventListener("input", applyStrokeStyle);
+
+  document.getElementById("clear").addEventListener("click", function () {
+    initCanvas();
+    hint.style.display = "block";
+    hint.textContent = (tool === "eraser")
+      ? "Eraser: drag over ink to erase"
+      : "Draw here with mouse / finger / stylus";
+    setNote("Cleared — click 💾 Save drawing to attach the empty canvas.", true);
+  });
+
+  document.getElementById("save").addEventListener("click", function () {
+    sendValue(canvas.toDataURL("image/png"));
+    setNote("✓ Saved drawing. You can continue drawing and save again if needed.", false);
+    note.style.color = "#1e8449";
+  });
+
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "streamlit:render") return;
+    var args = data.args || {};
+    setFrame();
+    var incoming = args.value || "";
+    if (!initialized) {
+      initialized = true;
+      lastExternal = incoming;
+      lastSent = incoming || null;
+      loadImage(incoming);
+      if (incoming) setNote("Saved drawing loaded. Draw to edit, or click Clear.");
+    } else if (incoming !== lastExternal) {
+      // Only reload when Streamlit passes a genuinely different saved value,
+      // not on ordinary reruns after clicking Save drawing.
+      lastExternal = incoming;
+      lastSent = incoming || null;
+      loadImage(incoming);
+    }
+  });
+
+  window.parent.postMessage({ isStreamlitMessage: true, type: "componentReady", apiVersion: 1 }, "*");
+  setFrame();
+})();
+</script>
+</body>
+</html>

@@ -30,6 +30,13 @@
   .tbtn:hover { background: #e2ebf6; }
   .primary { background: #1e8449; color: #fff; border-color: #1e8449; font-weight: 700; padding: 6px 12px; }
   .secondary { background: #f0f4fa; }
+  .kpad { display: grid; grid-template-columns: repeat(8, minmax(42px, 1fr)); gap: 5px; margin-top: 7px; }
+  .kbtn { background: #ffffff; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;
+          padding: 7px 4px; font-size: 14px; cursor: pointer; font-weight: 600; text-align: center; }
+  .kbtn:hover { background: #e2ebf6; }
+  .kbtn.op { background: #eef3fa; }
+  .kbtn.var { background: #f4f8f4; font-style: italic; }
+  .kbtn.fn { background: #fff8e8; font-size: 12px; }
   #actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
   #note { color: #5b6b82; font-size: 12px; }
 </style>
@@ -86,6 +93,49 @@
     <button class="tbtn secondary" id="nextPh" type="button">Next blank ▢</button>
     <button class="tbtn secondary" id="prevPh" type="button">Prev blank ▢</button>
     <button class="tbtn secondary" id="keypad" type="button">⌨️ Show Math Keypad</button>
+  </div>
+  <div class="sectionLabel">On-screen number / symbol keypad (works on iPad / phone without software keyboard)</div>
+  <div class="kpad" id="numPad">
+    <button class="kbtn var" data-k="x" type="button">x</button>
+    <button class="kbtn var" data-k="y" type="button">y</button>
+    <button class="kbtn var" data-k="a" type="button">a</button>
+    <button class="kbtn var" data-k="b" type="button">b</button>
+    <button class="kbtn var" data-k="c" type="button">c</button>
+    <button class="kbtn var" data-k="n" type="button">n</button>
+    <button class="kbtn var" data-k="t" type="button">t</button>
+    <button class="kbtn var" data-k="R" type="button">R</button>
+    <button class="kbtn var" data-k="S" type="button">S</button>
+    <button class="kbtn var" data-k="E" type="button">E</button>
+    <button class="kbtn var" data-k="P" type="button">P</button>
+    <button class="kbtn op" data-k="=" type="button">=</button>
+    <button class="kbtn op" data-k="+" type="button">+</button>
+    <button class="kbtn op" data-k="-" type="button">−</button>
+    <button class="kbtn op" data-k="\times" type="button">×</button>
+    <button class="kbtn op" data-k="\div" type="button">÷</button>
+    <button class="kbtn" data-k="7" type="button">7</button>
+    <button class="kbtn" data-k="8" type="button">8</button>
+    <button class="kbtn" data-k="9" type="button">9</button>
+    <button class="kbtn" data-k="(" type="button">(</button>
+    <button class="kbtn" data-k=")" type="button">)</button>
+    <button class="kbtn" data-k="." type="button">.</button>
+    <button class="kbtn fn" data-k-action="next" type="button">Next blank ▢</button>
+    <button class="kbtn fn" data-k-action="back" type="button">⌫ Back</button>
+    <button class="kbtn" data-k="4" type="button">4</button>
+    <button class="kbtn" data-k="5" type="button">5</button>
+    <button class="kbtn" data-k="6" type="button">6</button>
+    <button class="kbtn" data-k="," type="button">,</button>
+    <button class="kbtn" data-k="%" type="button">%</button>
+    <button class="kbtn" data-k="^2" type="button">x²</button>
+    <button class="kbtn" data-k="_" type="button">_</button>
+    <button class="kbtn fn" data-k-action="prev" type="button">Prev blank ▢</button>
+    <button class="kbtn" data-k="1" type="button">1</button>
+    <button class="kbtn" data-k="2" type="button">2</button>
+    <button class="kbtn" data-k="3" type="button">3</button>
+    <button class="kbtn" data-k="0" type="button">0</button>
+    <button class="kbtn" data-k="." type="button">.</button>
+    <button class="kbtn fn" data-k-action="clearEq" type="button">Clear</button>
+    <button class="kbtn fn" data-k-action="insert" type="button">✅ Insert</button>
+    <button class="kbtn fn" data-k-action="back" type="button">⌫</button>
   </div>
   <div id="actions">
     <button class="tbtn" id="backspaceEq" type="button">⌫ Backspace formula</button>
@@ -285,6 +335,29 @@
       try {
         showMathKeyboard();
         mf.insert(btn.getAttribute("data-tex"));
+        setFrame();
+      } catch (e) {}
+    });
+  });
+  document.querySelectorAll("#numPad .kbtn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var act = btn.getAttribute("data-k-action");
+      try {
+        if (act === "next") {
+          mf.focus(); mf.executeCommand("moveToNextPlaceholder");
+        } else if (act === "prev") {
+          mf.focus(); mf.executeCommand("moveToPreviousPlaceholder");
+        } else if (act === "back") {
+          mf.focus(); mf.executeCommand("deleteBackward");
+        } else if (act === "clearEq") {
+          mf.value = ""; mf.focus();
+        } else if (act === "insert") {
+          document.getElementById("insertEq").click();
+        } else {
+          var k = btn.getAttribute("data-k") || "";
+          mf.focus();
+          mf.insert(k);
+        }
         setFrame();
       } catch (e) {}
     });

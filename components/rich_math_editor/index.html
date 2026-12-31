@@ -43,22 +43,22 @@
   <div class="sectionLabel">Equation editor (click a template or use the math keypad — no LaTeX needed)</div>
   <math-field id="eq" smart-mode="on" default-mode="math"></math-field>
   <div class="toolrow">
-    <button class="tbtn" data-tex="\frac{}{}" type="button">Fraction</button>
-    <button class="tbtn" data-tex="\sqrt{}" type="button">√ Root</button>
-    <button class="tbtn" data-tex="\sqrt[n]{}" type="button">nth Root</button>
-    <button class="tbtn" data-tex="^{}" type="button">x² Power</button>
-    <button class="tbtn" data-tex="_{}" type="button">xₙ Subscript</button>
-    <button class="tbtn" data-tex="_{}^{}" type="button">Sub + Sup</button>
-    <button class="tbtn" data-tex="\left(\right)" type="button">( )</button>
-    <button class="tbtn" data-tex="\left|\right|" type="button">|x|</button>
-    <button class="tbtn" data-tex="\sum_{}^{}" type="button">Σ Sum</button>
-    <button class="tbtn" data-tex="\prod_{}^{}" type="button">∏ Product</button>
-    <button class="tbtn" data-tex="\int_{}^{}" type="button">∫ Integral</button>
-    <button class="tbtn" data-tex="\lim_{x\to\infty}" type="button">Limit</button>
+    <button class="tbtn" data-tex="\frac{\placeholder{}}{\placeholder{}}" type="button">Fraction</button>
+    <button class="tbtn" data-tex="\sqrt{\placeholder{}}" type="button">√ Root</button>
+    <button class="tbtn" data-tex="\sqrt[\placeholder{}]{\placeholder{}}" type="button">nth Root</button>
+    <button class="tbtn" data-tex="^{\placeholder{}}" type="button">x² Power</button>
+    <button class="tbtn" data-tex="_{\placeholder{}}" type="button">xₙ Subscript</button>
+    <button class="tbtn" data-tex="_{\placeholder{}}^{\placeholder{}}" type="button">Sub + Sup</button>
+    <button class="tbtn" data-tex="\left(\placeholder{}\right)" type="button">( )</button>
+    <button class="tbtn" data-tex="\left|\placeholder{}\right|" type="button">|x|</button>
+    <button class="tbtn" data-tex="\sum_{\placeholder{}}^{\placeholder{}}" type="button">Σ Sum</button>
+    <button class="tbtn" data-tex="\prod_{\placeholder{}}^{\placeholder{}}" type="button">∏ Product</button>
+    <button class="tbtn" data-tex="\int_{\placeholder{}}^{\placeholder{}}" type="button">∫ Integral</button>
+    <button class="tbtn" data-tex="\lim_{x\to\placeholder{}}" type="button">Limit</button>
     <button class="tbtn" data-tex="\frac{d}{dx}" type="button">d/dx</button>
     <button class="tbtn" data-tex="\frac{\partial}{\partial x}" type="button">∂/∂x</button>
-    <button class="tbtn" data-tex="\begin{pmatrix}a&b\\c&d\end{pmatrix}" type="button">Matrix</button>
-    <button class="tbtn" data-tex="\vec{v}" type="button">Vector</button>
+    <button class="tbtn" data-tex="\begin{pmatrix}\placeholder{}&\placeholder{}\\\placeholder{}&\placeholder{}\end{pmatrix}" type="button">Matrix</button>
+    <button class="tbtn" data-tex="\vec{\placeholder{}}" type="button">Vector</button>
     <button class="tbtn" data-tex="\times" type="button">×</button>
     <button class="tbtn" data-tex="\div" type="button">÷</button>
     <button class="tbtn" data-tex="\pm" type="button">±</button>
@@ -78,6 +78,8 @@
     <button class="tbtn" data-tex="\infty" type="button">∞</button>
     <button class="tbtn" data-tex="\in" type="button">∈</button>
     <button class="tbtn" data-tex="\to" type="button">→</button>
+    <button class="tbtn secondary" id="nextPh" type="button">Next blank ▢</button>
+    <button class="tbtn secondary" id="prevPh" type="button">Prev blank ▢</button>
     <button class="tbtn secondary" id="keypad" type="button">⌨️ Show Math Keypad</button>
   </div>
   <div id="actions">
@@ -200,6 +202,12 @@
       } catch (e) {}
     });
   });
+  document.getElementById("nextPh").addEventListener("click", function () {
+    try { mf.focus(); mf.executeCommand("moveToNextPlaceholder"); } catch (e) {}
+  });
+  document.getElementById("prevPh").addEventListener("click", function () {
+    try { mf.focus(); mf.executeCommand("moveToPreviousPlaceholder"); } catch (e) {}
+  });
   document.getElementById("keypad").addEventListener("click", function () {
     try {
       if (window.mathVirtualKeyboard && window.mathVirtualKeyboard.show) window.mathVirtualKeyboard.show();
@@ -211,7 +219,7 @@
   });
   document.getElementById("insertEq").addEventListener("click", function () {
     var latex = "";
-    try { latex = String(mf.value || "").trim(); } catch (e) {}
+    try { latex = String(mf.value || "").replace(/\\placeholder\{\}/g, "").trim(); } catch (e) {}
     if (!latex) { setNote("Please enter or click a formula template first."); return; }
     try {
       var span = makeMathSpan(latex);

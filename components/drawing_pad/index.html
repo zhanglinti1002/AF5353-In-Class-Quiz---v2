@@ -66,6 +66,7 @@
     <div class="row" id="tools">
       <button id="pen" class="toolbtn active" type="button">✏️ Pen</button>
       <button id="eraser" class="toolbtn" type="button">🧽 Eraser</button>
+      <button id="pan" class="toolbtn" type="button">🖐 Pan</button>
       <span class="sizebox">
         <label for="size">Size</label>
         <input id="size" type="range" min="0.8" max="4" step="0.2" value="1.6" />
@@ -105,11 +106,14 @@
   var sizeInput = document.getElementById("size");
   var penBtn = document.getElementById("pen");
   var eraserBtn = document.getElementById("eraser");
+  var panBtn = document.getElementById("pan");
   var pageSel = document.getElementById("pageSel");
   var gridChk = document.getElementById("gridChk");
   var zoomLbl = document.getElementById("zoomLbl");
 
   var drawing = false;
+  var panning = false;
+  var panStartX = 0, panStartY = 0, panScrollL = 0, panScrollT = 0;
   var lastX = 0, lastY = 0;
   var hasInk = false;
   var tool = "pen";
@@ -130,13 +134,17 @@
       if (!doc.getElementById("af5353-pad-noselect")) {
         var st = doc.createElement("style");
         st.id = "af5353-pad-noselect";
-        st.textContent = "body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; }";
+        st.textContent = "body, body *:not(input):not(textarea):not([contenteditable='true']) { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; } input, textarea, [contenteditable='true'] { -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important; }";
         (doc.head || doc.documentElement).appendChild(st);
       }
       if (!P.__af5353PadHarden) {
         P.__af5353PadHarden = true;
-        doc.addEventListener("selectstart", function (e) { e.preventDefault(); }, true);
-        doc.addEventListener("contextmenu", function (e) { e.preventDefault(); }, true);
+        function _isEditable(e) {
+          var t = e && e.target;
+          return !!(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable));
+        }
+        doc.addEventListener("selectstart", function (e) { if (_isEditable(e)) return; e.preventDefault(); }, true);
+        doc.addEventListener("contextmenu", function (e) { if (_isEditable(e)) return; e.preventDefault(); }, true);
       }
     } catch (e) {}
   }
@@ -285,15 +293,20 @@
     tool = t;
     penBtn.classList.toggle("active", t === "pen");
     eraserBtn.classList.toggle("active", t === "eraser");
+    panBtn.classList.toggle("active", t === "pan");
+    canvas.style.cursor = (t === "pan") ? "grab" : "crosshair";
     applyStrokeStyle();
     if (hint.style.display !== "none") {
-      hint.textContent = (t === "eraser")
-        ? "Eraser: drag over ink to erase"
-        : "Draw here with mouse / finger / stylus";
+      hint.textContent = (t === "pan")
+        ? "Pan: drag to move around the zoomed slide"
+        : (t === "eraser"
+          ? "Eraser: drag over ink to erase"
+          : "Draw here with mouse / finger / stylus");
     }
   }
   penBtn.addEventListener("click", function () { setTool("pen"); });
   eraserBtn.addEventListener("click", function () { setTool("eraser"); });
+  panBtn.addEventListener("click", function () { setTool("pan"); });
   sizeInput.addEventListener("input", applyStrokeStyle);
 
   function pos(ev) {
@@ -305,6 +318,15 @@
 
   canvas.addEventListener("pointerdown", function (ev) {
     clearParentSelection();
+    if (tool === "pan") {
+      panning = true;
+      panStartX = ev.clientX; panStartY = ev.clientY;
+      panScrollL = padbox.scrollLeft; panScrollT = padbox.scrollTop;
+      canvas.style.cursor = "grabbing";
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+      ev.preventDefault();
+      return;
+    }
     drawing = true;
     try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
     applyStrokeStyle();
@@ -321,6 +343,12 @@
   });
 
   canvas.addEventListener("pointermove", function (ev) {
+    if (panning) {
+      padbox.scrollLeft = panScrollL - (ev.clientX - panStartX);
+      padbox.scrollTop = panScrollT - (ev.clientY - panStartY);
+      ev.preventDefault();
+      return;
+    }
     if (!drawing) return;
     var points = (ev.getCoalescedEvents && ev.getCoalescedEvents().length) ? ev.getCoalescedEvents() : [ev];
     for (var i = 0; i < points.length; i++) {
@@ -335,6 +363,11 @@
   });
 
   function finishStroke() {
+    if (panning) {
+      panning = false;
+      canvas.style.cursor = "grab";
+      return;
+    }
     if (!drawing) return;
     drawing = false;
     setTimeout(clearParentSelection, 50);

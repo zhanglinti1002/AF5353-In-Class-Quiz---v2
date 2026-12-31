@@ -17,7 +17,17 @@
       "title": "Exercise 1.1 — Answer Template",
       "ex_id": "1.1",
       "background": "assets/slide_workbook/L1/a_1_1.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_2",
@@ -33,7 +43,17 @@
       "title": "Exercise 1.2 — Answer Template",
       "ex_id": "1.2",
       "background": "assets/slide_workbook/L1/a_1_2.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_3",
@@ -49,7 +69,17 @@
       "title": "Exercise 1.3 — Answer Template",
       "ex_id": "1.3",
       "background": "assets/slide_workbook/L1/a_1_3.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_4",
@@ -65,7 +95,17 @@
       "title": "Exercise 1.4 — Answer Template",
       "ex_id": "1.4",
       "background": "assets/slide_workbook/L1/a_1_4.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_5",
@@ -81,7 +121,17 @@
       "title": "Exercise 1.5 — Answer Template",
       "ex_id": "1.5",
       "background": "assets/slide_workbook/L1/a_1_5.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_6",
@@ -97,7 +147,17 @@
       "title": "Exercise 1.6 — Answer Template",
       "ex_id": "1.6",
       "background": "assets/slide_workbook/L1/a_1_6.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_7",
@@ -113,7 +173,17 @@
       "title": "Exercise 1.7 — Answer Template",
       "ex_id": "1.7",
       "background": "assets/slide_workbook/L1/a_1_7.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_8",
@@ -134,7 +204,7 @@
           "id": "lowest",
           "label": "Lowest yield (instrument #)",
           "type": "text",
-          "x": 0.08,
+          "x": 0.06,
           "y": 0.38,
           "w": 0.24,
           "h": 0.1
@@ -143,7 +213,7 @@
           "id": "highest",
           "label": "Highest yield (instrument #)",
           "type": "text",
-          "x": 0.36,
+          "x": 0.34,
           "y": 0.38,
           "w": 0.24,
           "h": 0.1
@@ -164,7 +234,17 @@
       "title": "Exercise 1.9 — Answer Template",
       "ex_id": "1.9",
       "background": "assets/slide_workbook/L1/a_1_9.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_10",
@@ -180,7 +260,17 @@
       "title": "Exercise 1.10 — Answer Template",
       "ex_id": "1.10",
       "background": "assets/slide_workbook/L1/a_1_10.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_11",
@@ -196,7 +286,17 @@
       "title": "Exercise 1.11 — Answer Template",
       "ex_id": "1.11",
       "background": "assets/slide_workbook/L1/a_1_11.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "q_1_12",
@@ -212,7 +312,17 @@
       "title": "Exercise 1.12 — Answer Template",
       "ex_id": "1.12",
       "background": "assets/slide_workbook/L1/a_1_12.jpg",
-      "fields": []
+      "fields": [
+        {
+          "id": "typed_answer",
+          "label": "Typed / Scribble answer (optional)",
+          "type": "text",
+          "x": 0.06,
+          "y": 0.28,
+          "w": 0.88,
+          "h": 0.13
+        }
+      ]
     },
     {
       "page_id": "a_example_62",

@@ -31,6 +31,7 @@
   .primary { background: #1e8449; color: #fff; border-color: #1e8449; font-weight: 700; padding: 6px 12px; }
   .secondary { background: #f0f4fa; }
   .kpad { display: grid; grid-template-columns: repeat(8, minmax(42px, 1fr)); gap: 5px; margin-top: 7px; }
+  .kpad.letters { grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
   .kbtn { background: #ffffff; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;
           padding: 7px 4px; font-size: 14px; cursor: pointer; font-weight: 600; text-align: center; }
   .kbtn:hover { background: #e2ebf6; }
@@ -137,6 +138,8 @@
     <button class="kbtn fn" data-k-action="insert" type="button">✅ Insert</button>
     <button class="kbtn fn" data-k-action="back" type="button">⌫</button>
   </div>
+  <div class="sectionLabel">Formula letters a–z / A–Z</div>
+  <div class="kpad letters" id="letterPad"></div>
   <div id="actions">
     <button class="tbtn" id="backspaceEq" type="button">⌫ Backspace formula</button>
     <button class="tbtn primary" id="insertEq" type="button">✅ Insert equation into text</button>
@@ -146,6 +149,8 @@
     <button class="tbtn" id="deleteText" type="button">⌫ Delete</button>
     <button class="tbtn primary" id="applyText" type="button">💾 Apply text to slide</button>
     <button class="tbtn secondary" id="clearText" type="button">Clear text</button>
+    <button class="tbtn secondary" id="spaceText" type="button">␣ Space (text)</button>
+    <button class="tbtn secondary" id="enterText" type="button">↵ Enter (text)</button>
     <span id="note">Type text above; insert equations inline; then click Apply text.</span>
   </div>
 </div>
@@ -185,10 +190,11 @@
   }
   function restoreSelection() {
     try {
+      var saved = savedRange ? savedRange.cloneRange() : null;
       editor.focus();
       var sel = window.getSelection();
-      var r = savedRange ? savedRange.cloneRange() : null;
-      if (!r) {
+      var r = saved;
+      if (!r || !(editor.contains(r.commonAncestorContainer) || r.commonAncestorContainer === editor)) {
         r = document.createRange();
         r.selectNodeContents(editor);
         r.collapse(false);
@@ -248,7 +254,7 @@
   }
   function serializeEditor() {
     var t = serializeNode(editor, true);
-    return t.replace(/ /g, " ").replace(/\n+$/g, "");
+    return t.replace(/\u200b/g, "").replace(/\u00a0/g, " ").replace(/\n+$/g, "");
   }
 
   function updateHistButtons() {
@@ -329,6 +335,7 @@
   editor.addEventListener("mouseup", saveSelection);
   editor.addEventListener("input", function () { saveSelection(); scheduleSnapshot(); });
   editor.addEventListener("blur", saveSelection);
+  document.addEventListener("selectionchange", saveSelection);
 
   document.querySelectorAll(".tbtn[data-tex]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -339,7 +346,7 @@
       } catch (e) {}
     });
   });
-  document.querySelectorAll("#numPad .kbtn").forEach(function (btn) {
+  function bindKeyBtn(btn) {
     btn.addEventListener("click", function () {
       var act = btn.getAttribute("data-k-action");
       try {
@@ -361,7 +368,58 @@
         setFrame();
       } catch (e) {}
     });
-  });
+  }
+  document.querySelectorAll("#numPad .kbtn").forEach(bindKeyBtn);
+  (function buildLetters() {
+    var lp = document.getElementById("letterPad");
+    if (!lp) return;
+    var lower = "abcdefghijklmnopqrstuvwxyz";
+    var upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    lower.split("").forEach(function (ch) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "kbtn var"; b.setAttribute("data-k", ch); b.textContent = ch;
+      lp.appendChild(b); bindKeyBtn(b);
+    });
+    upper.split("").forEach(function (ch) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "kbtn var"; b.setAttribute("data-k", ch); b.textContent = ch;
+      lp.appendChild(b); bindKeyBtn(b);
+    });
+  })();
+  function insertTextAtCursor(txt, newline) {
+    try {
+      editor.focus();
+      var r = restoreSelection();
+      if (r) r.deleteContents();
+      var node;
+      if (newline) {
+        node = document.createTextNode("\u200b");
+        if (r) {
+          r.insertNode(node);
+          r.insertNode(document.createElement("br"));
+        } else {
+          editor.appendChild(document.createElement("br"));
+          editor.appendChild(node);
+        }
+      } else {
+        node = document.createTextNode(txt);
+        if (r) r.insertNode(node); else editor.appendChild(node);
+      }
+      var after = document.createRange();
+      after.setStartAfter(node);
+      after.collapse(true);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(after);
+      savedRange = after.cloneRange();
+      editor.focus();
+      snapshotNow();
+      setFrame();
+      setNote(newline ? "Line break inserted." : "Space inserted.");
+    } catch (e) {}
+  }
+  document.getElementById("spaceText").addEventListener("click", function () { insertTextAtCursor("\u00a0", false); });
+  document.getElementById("enterText").addEventListener("click", function () { insertTextAtCursor("", true); });
   document.getElementById("backspaceEq").addEventListener("click", function () {
     try { mf.focus(); mf.executeCommand("deleteBackward"); } catch (e) {}
   });

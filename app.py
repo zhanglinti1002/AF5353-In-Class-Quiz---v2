@@ -1947,6 +1947,24 @@ def _render_slide_workbook(user):
             current_ink_pages = hw_ret if hw_ret is not None else ink_pages
             current_ink = current_ink_pages[0] if current_ink_pages else ""
 
+            st.markdown("---")
+            st.markdown("**🗒️ Scratch paper for this question (optional)**")
+            st.caption("Blank scratch pages are NOT included in the PDF. Use ＋ New page / 🗑 Delete page / "
+                       "↑ Move up / ↓ Move down, click 💾 Save drawing inside the scratch pad, "
+                       "then click 💾 Save this slide.")
+            try:
+                scratch_pages = json.loads(entry.get("scratch_json") or "[]")
+            except Exception:
+                scratch_pages = []
+            if not isinstance(scratch_pages, list):
+                scratch_pages = []
+            scratch_pages = [p for p in scratch_pages if isinstance(p, str) and p]
+            scratch_ret = _drawing_pad_widget(
+                f"wb_scr_{user.get('user_id')}_{page['page_id']}",
+                initial_image=scratch_pages,
+                workbook_mode=False)
+            current_scratch = scratch_ret if scratch_ret is not None else scratch_pages
+
         img_preview = entry.get("image_b64")
         if is_answer_page and img_preview:
             try:
@@ -1992,10 +2010,15 @@ def _render_slide_workbook(user):
                 img_b64 = None
                 img_mime = None
                 replace_img = True
+            scratch_val = None
+            if is_answer_page:
+                clean_scratch = [p for p in current_scratch if isinstance(p, str) and p]
+                scratch_val = json.dumps(clean_scratch, ensure_ascii=False) if clean_scratch else ""
             db.save_workbook_entry(
                 conn, cfg["workbook_id"], page["page_id"], user["user_id"], user.get("role"),
                 new_vals, image_b64=img_b64, image_mime=img_mime, replace_image=replace_img,
-                handwriting_b64=(current_ink or "") if is_answer_page else None)
+                handwriting_b64=(current_ink or "") if is_answer_page else None,
+                scratch_json=scratch_val)
             st.session_state.pop(f"wb_pdf_bytes_{user.get('user_id')}", None)
             _flash(f"✅ Saved slide: {page.get('title')}")
             st.rerun()

@@ -213,4 +213,39 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                               fontsize=8.5, color="#6b7c93", va="bottom", ha="left", zorder=6)
                     pdf.savefig(fig2)
                     plt.close(fig2)
+
+            # Optional scratch paper pages (blank pages are already filtered out before saving)
+            scratch_pages = []
+            try:
+                import json as _json2
+                raw_sc = entry.get("scratch_json") or "[]"
+                arr_sc = _json2.loads(raw_sc)
+                if isinstance(arr_sc, list):
+                    scratch_pages = [str(x) for x in arr_sc if isinstance(x, str) and x]
+            except Exception:
+                scratch_pages = []
+            for si, sp in enumerate(scratch_pages, start=1):
+                sp_img = _decode_b64_image(sp)
+                if sp_img is None:
+                    continue
+                fig3 = plt.figure(figsize=(PAGE_W, PAGE_H))
+                fig3.add_artist(Rectangle((0, 0), 1, 1, transform=fig3.transFigure,
+                                          facecolor="white", edgecolor="none", zorder=0))
+                iw, ih = sp_img.size
+                box_w_in = PAGE_W * 0.96
+                box_h_in = PAGE_H * 0.93
+                ratio = min(box_w_in / max(1, iw), box_h_in / max(1, ih))
+                dw = max(0.01, iw * ratio) / PAGE_W
+                dh = max(0.01, ih * ratio) / PAGE_H
+                left = (1.0 - dw) / 2.0
+                bottom = 1.0 - (PAGE_H * 0.035 / PAGE_H) - dh
+                ax_sc = fig3.add_axes([left, max(0.005, bottom), dw, dh], zorder=5)
+                ax_sc.imshow(sp_img)
+                ax_sc.axis("off")
+                fig3.text(0.02, 0.018,
+                          f"{page.get('title', 'Slide')} — Scratch Paper {si}"
+                          + (f" / {len(scratch_pages)}" if len(scratch_pages) > 1 else ""),
+                          fontsize=8.5, color="#6b7c93", va="bottom", ha="left", zorder=6)
+                pdf.savefig(fig3)
+                plt.close(fig3)
     return buf.getvalue()

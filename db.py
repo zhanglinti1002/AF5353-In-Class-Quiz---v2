@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -230,6 +231,7 @@ class PostgresConnection:
         import psycopg2
         import psycopg2.extras
         self._psycopg2 = psycopg2
+        self._url = url
         self._pool = pool
         self._pool_sem = pool_sem
         self._sem_released = False
@@ -246,18 +248,60 @@ class PostgresConnection:
         s = s.replace("?", "%s")
         return s
 
+    def _reconnect(self):
+        """After a dropped/stale connection, get a fresh connection (pool or direct)."""
+        try:
+            if self._pool is not None:
+                try:
+                    self._pool.putconn(self._conn, close=True)
+                except Exception:
+                    pass
+            else:
+                try:
+                    self._conn.close()
+                except Exception:
+                    pass
+            if self._pool is not None:
+                try:
+                    self._conn = self._pool.getconn()
+                    return True
+                except Exception:
+                    pass
+            if self._url:
+                self._conn = self._psycopg2.connect(
+                    self._url, cursor_factory=self._psycopg2.extras.DictCursor)
+                self._pool = None
+                return True
+        except Exception:
+            pass
+        return False
+
+    def _run(self, fn):
+        try:
+            return fn(self._conn)
+        except (self._psycopg2.OperationalError, self._psycopg2.InterfaceError):
+            if self._reconnect():
+                return fn(self._conn)
+            raise
+
     def execute(self, sql, params=None):
-        cur = self._conn.cursor()
-        if params is None:
-            cur.execute(self._translate(sql))
-        else:
-            cur.execute(self._translate(sql), params)
-        return cur
+        q = self._translate(sql)
+        def _go(conn):
+            cur = conn.cursor()
+            if params is None:
+                cur.execute(q)
+            else:
+                cur.execute(q, params)
+            return cur
+        return self._run(_go)
 
     def executemany(self, sql, seq_of_params):
-        cur = self._conn.cursor()
-        cur.executemany(self._translate(sql), seq_of_params)
-        return cur
+        q = self._translate(sql)
+        def _go(conn):
+            cur = conn.cursor()
+            cur.executemany(q, seq_of_params)
+            return cur
+        return self._run(_go)
 
     def commit(self):
         self._conn.commit()
@@ -273,6 +317,7 @@ class PostgresConnection:
             except Exception:
                 pass
             try:
+                _PG_CONN_LAST_USED[id(self._conn)] = time.monotonic()
                 self._pool.putconn(self._conn, close=bool(self._conn.closed))
             except Exception:
                 try:
@@ -295,6 +340,34 @@ _PG_POOL_URL = None
 _PG_POOL_LOCK = threading.Lock()
 _PG_POOL_MAX = 20
 _PG_POOL_SEM = threading.BoundedSemaphore(_PG_POOL_MAX)
+_PG_CONN_LAST_USED = {}
+
+
+def _checkout_pool_conn(pool):
+    """Get a pooled connection and discard it if it has gone stale during idle time."""
+    for _ in range(3):
+        conn = pool.getconn()
+        if getattr(conn, "closed", 0):
+            try:
+                pool.putconn(conn, close=True)
+            except Exception:
+                pass
+            continue
+        last = _PG_CONN_LAST_USED.pop(id(conn), None)
+        if last is not None and (time.monotonic() - last) > 25:
+            try:
+                cur = conn.cursor()
+                cur.execute("SELECT 1")
+                cur.close()
+                conn.rollback()
+            except Exception:
+                try:
+                    pool.putconn(conn, close=True)
+                except Exception:
+                    pass
+                continue
+        return conn
+    return None
 
 
 def _get_pg_pool(url: str):
@@ -322,18 +395,17 @@ def get_connection(db_path=None):
                 acquired = False
                 try:
                     acquired = sem.acquire(timeout=30)
-                    conn = pool.getconn()
-                    if getattr(conn, "closed", 0):
-                        pool.putconn(conn, close=True)
-                        conn = pool.getconn()
-                    return PostgresConnection(conn=conn, pool=pool, pool_sem=sem)
+                    conn = _checkout_pool_conn(pool)
+                    if conn is not None:
+                        return PostgresConnection(url=url, conn=conn, pool=pool, pool_sem=sem)
                 except Exception:
-                    if acquired:
-                        try:
-                            sem.release()
-                        except Exception:
-                            pass
-            return PostgresConnection(url)
+                    pass
+                if acquired:
+                    try:
+                        sem.release()
+                    except Exception:
+                        pass
+            return PostgresConnection(url=url)
         path = config.DB_PATH
     else:
         path = Path(db_path)

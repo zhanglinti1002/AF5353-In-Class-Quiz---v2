@@ -13,9 +13,9 @@
   #wrap { width: 100%; }
   #padbox {
     position: relative; border: 1.5px solid #b9c8db; border-radius: 8px;
-    overflow: auto; background: #ffffff; height: 330px;
+    overflow: auto; background: #ffffff; height: 360px;
   }
-  #stage { position: relative; width: 100%; height: 330px; min-width: 100%; background: #ffffff; }
+  #stage { position: relative; width: 100%; height: 360px; min-width: 100%; background: #ffffff; }
   #bgLayer {
     position: absolute; inset: 0; z-index: 0; background-color: #ffffff;
     background-size: 100% 100%; background-position: center; background-repeat: no-repeat;
@@ -57,7 +57,7 @@
   <div id="padbox">
     <div id="stage">
       <div id="bgLayer"></div>
-      <canvas id="pad" width="1200" height="540"></canvas>
+      <canvas id="pad" width="2000" height="1125"></canvas>
       <div id="gridOverlay"></div>
       <div id="hint">Draw here with mouse / finger / stylus</div>
     </div>
@@ -96,6 +96,7 @@
   var canvas = document.getElementById("pad");
   var ctx = canvas.getContext("2d");
   var stage = document.getElementById("stage");
+  var padbox = document.getElementById("padbox");
   var bgLayer = document.getElementById("bgLayer");
   var gridOverlay = document.getElementById("gridOverlay");
   var workbookMode = false;
@@ -113,6 +114,7 @@
   var hasInk = false;
   var tool = "pen";
   var zoom = 1.0;
+  var baseStageHeight = 360;
   var MAX_PAGES = 10;
   var pages = [""];
   var cur = 0;
@@ -157,7 +159,8 @@
 
   function setFrame() {
     try {
-      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 500 }, "*");
+      var h = Math.ceil(document.getElementById("wrap").scrollHeight) + 8;
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
     } catch (e) {}
   }
 
@@ -257,12 +260,25 @@
     }
   }
 
+  function layoutStage() {
+    stage.style.width = (zoom * 100) + "%";
+    stage.style.height = Math.round(baseStageHeight * zoom) + "px";
+    applyStrokeStyle();
+  }
+  function updateBaseHeight() {
+    try {
+      var w = padbox.clientWidth || 700;
+      baseStageHeight = Math.max(120, Math.round(w * 9 / 16));
+      padbox.style.height = baseStageHeight + "px";
+      layoutStage();
+      setTimeout(setFrame, 0);
+    } catch (e) {}
+  }
   function setZoom(z) {
     zoom = Math.max(0.5, Math.min(2.5, z));
-    stage.style.width = (zoom * 100) + "%";
-    stage.style.height = Math.round(330 * zoom) + "px";
+    layoutStage();
     zoomLbl.textContent = Math.round(zoom * 100) + "%";
-    applyStrokeStyle();
+    setTimeout(setFrame, 0);
   }
 
   function setTool(t) {
@@ -432,6 +448,7 @@
       lastExternal = incomingKey;
       pages = incoming.length ? incoming.slice() : [""];
       cur = 0;
+      updateBaseHeight();
       refreshPageUI();
       loadPage(0);
     } else if (incomingKey !== lastExternal) {
@@ -445,7 +462,9 @@
 
   refreshPageUI();
   clearCanvas();
-  setFrame();
+  updateBaseHeight();
+  window.addEventListener("resize", updateBaseHeight);
+  setTimeout(setFrame, 60);
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("selectstart", function (e) { e.preventDefault(); });
   document.addEventListener("dragstart", function (e) { e.preventDefault(); });

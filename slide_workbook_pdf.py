@@ -122,7 +122,9 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                     ink_img = _decode_b64_rgba(ink_b64)
                     if ink_img is not None:
                         base_rgba = bg_img.convert("RGBA")
-                        ink_img = ink_img.resize(base_rgba.size)
+                        if ink_img.size != base_rgba.size:
+                            _LANCZOS = getattr(getattr(Image, "Resampling", Image), "LANCZOS", 1)
+                            ink_img = ink_img.resize(base_rgba.size, _LANCZOS)
                         base_rgba.alpha_composite(ink_img, (0, 0))
                         bg_img = base_rgba.convert("RGB")
                 ax_bg.imshow(bg_img, extent=[0, 1, 0, 1], aspect="auto", zorder=0)
@@ -196,26 +198,19 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                     fig2 = plt.figure(figsize=(PAGE_W, PAGE_H))
                     fig2.add_artist(Rectangle((0, 0), 1, 1, transform=fig2.transFigure,
                                               facecolor="white", edgecolor="none", zorder=0))
-                    fig2.add_artist(Rectangle((0, 1 - 0.92 / PAGE_H), 1, 0.92 / PAGE_H,
-                                              transform=fig2.transFigure, facecolor=NAVY,
-                                              edgecolor="none", zorder=2))
-                    fig2.add_artist(Rectangle((0, 1 - 0.97 / PAGE_H), 1, 0.05 / PAGE_H,
-                                              transform=fig2.transFigure, facecolor=GOLD,
-                                              edgecolor="none", zorder=3))
-                    fig2.text(0.04, 1 - 0.46 / PAGE_H,
-                              f"{page.get('title', 'Slide')} — Uploaded Image",
-                              color="white", fontsize=20, fontweight="bold", va="center")
                     iw, ih = uploaded_img.size
-                    box_w_in = PAGE_W * 0.86
-                    box_h_in = PAGE_H - 1.35
+                    box_w_in = PAGE_W * 0.96
+                    box_h_in = PAGE_H * 0.93
                     ratio = min(box_w_in / max(1, iw), box_h_in / max(1, ih))
                     dw = max(0.01, iw * ratio) / PAGE_W
                     dh = max(0.01, ih * ratio) / PAGE_H
                     left = (1.0 - dw) / 2.0
-                    bottom = (0.28 / PAGE_H) + (box_h_in - ih * ratio) / 2.0 / PAGE_H
-                    ax_up = fig2.add_axes([left, bottom, dw, dh], zorder=5)
+                    bottom = 1.0 - (PAGE_H * 0.035 / PAGE_H) - dh
+                    ax_up = fig2.add_axes([left, max(0.005, bottom), dw, dh], zorder=5)
                     ax_up.imshow(uploaded_img)
                     ax_up.axis("off")
+                    fig2.text(0.02, 0.018, f"{page.get('title', 'Slide')} — uploaded image",
+                              fontsize=8.5, color="#6b7c93", va="bottom", ha="left", zorder=6)
                     pdf.savefig(fig2)
                     plt.close(fig2)
     return buf.getvalue()

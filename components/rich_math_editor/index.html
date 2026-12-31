@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mathlive@0.112.1/mathlive-static.css" />
+<script src="https://cdn.jsdelivr.net/npm/mathlive@0.112.1/mathlive.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; background: transparent; color: #1b2a41; }
+  #wrap { border: 1px solid #c9d8ea; border-radius: 8px; padding: 10px; background: #f8fbff; }
+  #editor {
+    min-height: 170px; max-height: 360px; overflow-y: auto; background: #ffffff;
+    border: 1px solid #b9c8db; border-radius: 6px; padding: 10px 12px;
+    font-size: 16px; line-height: 1.7; white-space: normal; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  #editor:empty:before { content: attr(data-placeholder); color: #9aa9bb; }
+  .math-inline { display: inline-block; margin: 0 3px; vertical-align: middle; cursor: default; }
+  .math-inline .katex { font-size: 1.08em; }
+  .sectionLabel { font-size: 12.5px; font-weight: 700; color: #1f3864; margin: 10px 0 4px 0; }
+  math-field {
+    display: block; width: 100%; box-sizing: border-box; min-height: 64px;
+    font-size: 24px; padding: 6px 8px; background: #ffffff;
+    border: 1px solid #b9c8db; border-radius: 6px;
+  }
+  .toolrow { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .tbtn { background: #ffffff; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;
+          padding: 4px 8px; font-size: 12.5px; cursor: pointer; }
+  .tbtn:hover { background: #e2ebf6; }
+  .primary { background: #1e8449; color: #fff; border-color: #1e8449; font-weight: 700; padding: 6px 12px; }
+  .secondary { background: #f0f4fa; }
+  #actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  #note { color: #5b6b82; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="sectionLabel">Typed answer / notes — Word-like text + inline equations</div>
+  <div id="editor" contenteditable="true" spellcheck="false"
+       data-placeholder="Type your answer here. Use the equation editor below to insert formulas."></div>
+
+  <div class="sectionLabel">Equation editor (click a template or use the math keypad — no LaTeX needed)</div>
+  <math-field id="eq" smart-mode="on" default-mode="math"></math-field>
+  <div class="toolrow">
+    <button class="tbtn" data-tex="\frac{}{}" type="button">Fraction</button>
+    <button class="tbtn" data-tex="\sqrt{}" type="button">√ Root</button>
+    <button class="tbtn" data-tex="\sqrt[n]{}" type="button">nth Root</button>
+    <button class="tbtn" data-tex="^{}" type="button">x² Power</button>
+    <button class="tbtn" data-tex="_{}" type="button">xₙ Subscript</button>
+    <button class="tbtn" data-tex="_{}^{}" type="button">Sub + Sup</button>
+    <button class="tbtn" data-tex="\left(\right)" type="button">( )</button>
+    <button class="tbtn" data-tex="\left|\right|" type="button">|x|</button>
+    <button class="tbtn" data-tex="\sum_{}^{}" type="button">Σ Sum</button>
+    <button class="tbtn" data-tex="\prod_{}^{}" type="button">∏ Product</button>
+    <button class="tbtn" data-tex="\int_{}^{}" type="button">∫ Integral</button>
+    <button class="tbtn" data-tex="\lim_{x\to\infty}" type="button">Limit</button>
+    <button class="tbtn" data-tex="\frac{d}{dx}" type="button">d/dx</button>
+    <button class="tbtn" data-tex="\frac{\partial}{\partial x}" type="button">∂/∂x</button>
+    <button class="tbtn" data-tex="\begin{pmatrix}a&b\\c&d\end{pmatrix}" type="button">Matrix</button>
+    <button class="tbtn" data-tex="\vec{v}" type="button">Vector</button>
+    <button class="tbtn" data-tex="\times" type="button">×</button>
+    <button class="tbtn" data-tex="\div" type="button">÷</button>
+    <button class="tbtn" data-tex="\pm" type="button">±</button>
+    <button class="tbtn" data-tex="\le" type="button">≤</button>
+    <button class="tbtn" data-tex="\ge" type="button">≥</button>
+    <button class="tbtn" data-tex="\ne" type="button">≠</button>
+    <button class="tbtn" data-tex="\approx" type="button">≈</button>
+    <button class="tbtn" data-tex="\pi" type="button">π</button>
+    <button class="tbtn" data-tex="\alpha" type="button">α</button>
+    <button class="tbtn" data-tex="\beta" type="button">β</button>
+    <button class="tbtn" data-tex="\gamma" type="button">γ</button>
+    <button class="tbtn" data-tex="\theta" type="button">θ</button>
+    <button class="tbtn" data-tex="\lambda" type="button">λ</button>
+    <button class="tbtn" data-tex="\mu" type="button">μ</button>
+    <button class="tbtn" data-tex="\sigma" type="button">σ</button>
+    <button class="tbtn" data-tex="\Delta" type="button">Δ</button>
+    <button class="tbtn" data-tex="\infty" type="button">∞</button>
+    <button class="tbtn" data-tex="\in" type="button">∈</button>
+    <button class="tbtn" data-tex="\to" type="button">→</button>
+    <button class="tbtn secondary" id="keypad" type="button">⌨️ Show Math Keypad</button>
+  </div>
+  <div id="actions">
+    <button class="tbtn primary" id="insertEq" type="button">✅ Insert equation into text</button>
+    <button class="tbtn" id="clearEq" type="button">Clear equation field</button>
+    <button class="tbtn primary" id="applyText" type="button">💾 Apply text to slide</button>
+    <button class="tbtn secondary" id="clearText" type="button">Clear text</button>
+    <span id="note">Type text above; insert equations inline; then click Apply text.</span>
+  </div>
+</div>
+<script>
+(function () {
+  var editor = document.getElementById("editor");
+  var mf = document.getElementById("eq");
+  var note = document.getElementById("note");
+  var savedRange = null;
+  var initialized = false;
+  var lastSent = null;
+  var lastExternal = null;
+
+  function setFrame() {
+    try {
+      var h = Math.ceil(document.getElementById("wrap").getBoundingClientRect().height) + 18;
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");
+    } catch (e) {}
+  }
+  function setNote(msg, ok) {
+    note.textContent = msg;
+    note.style.color = ok ? "#1e8449" : "#5b6b82";
+  }
+  function saveSelection() {
+    try {
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        var r = sel.getRangeAt(0);
+        if (editor.contains(r.commonAncestorContainer) || r.commonAncestorContainer === editor) {
+          savedRange = r.cloneRange();
+        }
+      }
+    } catch (e) {}
+  }
+  function restoreSelection() {
+    try {
+      editor.focus();
+      var sel = window.getSelection();
+      var r = savedRange ? savedRange.cloneRange() : null;
+      if (!r) {
+        r = document.createRange();
+        r.selectNodeContents(editor);
+        r.collapse(false);
+      }
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return r;
+    } catch (e) { return null; }
+  }
+  function makeMathSpan(latex) {
+    var span = document.createElement("span");
+    span.className = "math-inline";
+    span.contentEditable = "false";
+    span.setAttribute("data-latex", latex);
+    span.title = "Double-click to load this equation into the editor";
+    try {
+      if (window.katex) { window.katex.render(latex, span, { throwOnError: false }); }
+      else { span.textContent = latex; }
+    } catch (e) { span.textContent = latex; }
+    span.addEventListener("dblclick", function (ev) {
+      ev.preventDefault();
+      try { mf.value = latex; mf.focus(); setNote("Equation loaded into editor — click Insert equation to place it again."); } catch (e) {}
+    });
+    return span;
+  }
+  function renderFromText(text) {
+    editor.innerHTML = "";
+    var s = String(text || "");
+    var parts = s.split(/(\$[^$\n]+\$)/g);
+    parts.forEach(function (part) {
+      if (!part) return;
+      if (part.length > 2 && part.charAt(0) === "$" && part.charAt(part.length - 1) === "$") {
+        editor.appendChild(makeMathSpan(part.slice(1, -1)));
+      } else {
+        var lines = part.split("\n");
+        lines.forEach(function (line, idx) {
+          if (idx > 0) editor.appendChild(document.createElement("br"));
+          if (line) editor.appendChild(document.createTextNode(line));
+        });
+      }
+    });
+  }
+  function serializeNode(node, isRoot) {
+    if (node.nodeType === 3) return node.textContent;
+    if (node.nodeType !== 1) return "";
+    if (node.classList && node.classList.contains("math-inline")) {
+      return "$" + (node.getAttribute("data-latex") || "") + "$";
+    }
+    if (node.tagName === "BR") return "\n";
+    var out = "";
+    for (var i = 0; i < node.childNodes.length; i++) out += serializeNode(node.childNodes[i], false);
+    if (!isRoot && (node.tagName === "DIV" || node.tagName === "P")) {
+      if (out && !out.endsWith("\n")) out += "\n";
+    }
+    return out;
+  }
+  function serializeEditor() {
+    var t = serializeNode(editor, true);
+    return t.replace(/ /g, " ").replace(/\n+$/g, "");
+  }
+
+  editor.addEventListener("keyup", saveSelection);
+  editor.addEventListener("mouseup", saveSelection);
+  editor.addEventListener("input", saveSelection);
+  editor.addEventListener("blur", saveSelection);
+
+  document.querySelectorAll(".tbtn[data-tex]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      try {
+        mf.focus();
+        mf.insert(btn.getAttribute("data-tex"));
+        setFrame();
+      } catch (e) {}
+    });
+  });
+  document.getElementById("keypad").addEventListener("click", function () {
+    try {
+      if (window.mathVirtualKeyboard && window.mathVirtualKeyboard.show) window.mathVirtualKeyboard.show();
+      mf.focus();
+    } catch (e) {}
+  });
+  document.getElementById("clearEq").addEventListener("click", function () {
+    try { mf.value = ""; mf.focus(); } catch (e) {}
+  });
+  document.getElementById("insertEq").addEventListener("click", function () {
+    var latex = "";
+    try { latex = String(mf.value || "").trim(); } catch (e) {}
+    if (!latex) { setNote("Please enter or click a formula template first."); return; }
+    try {
+      var span = makeMathSpan(latex);
+      var r = restoreSelection();
+      if (r) {
+        r.deleteContents();
+        r.insertNode(span);
+        var after = document.createRange();
+        after.setStartAfter(span);
+        after.collapse(true);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(after);
+        savedRange = after.cloneRange();
+      } else {
+        editor.appendChild(span);
+      }
+      try { mf.value = ""; } catch (e) {}
+      editor.focus();
+      setNote("Equation inserted into the text above. You can type before/after it, or click Apply text when done.");
+      setFrame();
+    } catch (e) { setNote("Could not insert equation: " + e); }
+  });
+  document.getElementById("clearText").addEventListener("click", function () {
+    editor.innerHTML = "";
+    editor.focus();
+    setNote("Text cleared. Click Apply text to send the empty text to the slide.");
+  });
+  document.getElementById("applyText").addEventListener("click", function () {
+    var text = serializeEditor();
+    lastSent = text;
+    lastExternal = text;
+    try {
+      window.parent.postMessage({
+        isStreamlitMessage: true, type: "streamlit:setComponentValue",
+        value: { text: text, seq: Date.now() }, dataType: "json"
+      }, "*");
+    } catch (e) {}
+    setNote("✓ Text applied to slide. Now click Save this slide on the page.", true);
+  });
+
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.type !== "streamlit:render") return;
+    var args = data.args || {};
+    setFrame();
+    var incoming = String(args.value || "");
+    if (!initialized) {
+      initialized = true;
+      lastExternal = incoming;
+      renderFromText(incoming);
+    } else if (incoming !== lastExternal && incoming !== lastSent) {
+      lastExternal = incoming;
+      renderFromText(incoming);
+    }
+  });
+  setTimeout(setFrame, 100);
+  setTimeout(setFrame, 700);
+  window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
+})();
+</script>
+</body>
+</html>

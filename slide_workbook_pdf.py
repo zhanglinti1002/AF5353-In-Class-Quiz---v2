@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import io
+import re
 import textwrap
 from datetime import date
 
@@ -27,6 +28,58 @@ def _b64_payload(b64):
     if s.startswith("data:") and "," in s:
         s = s.split(",", 1)[1]
     return s
+
+
+
+
+_MATH_SEG_RE = re.compile(r"\$[^$\n]+\$")
+
+
+def _sanitize_math(text):
+    """Keep valid $...$ math segments; turn invalid ones into plain text."""
+    try:
+        from matplotlib.mathtext import MathTextParser
+        parser = MathTextParser("path")
+    except Exception:
+        parser = None
+    def _repl(m):
+        seg = m.group(0)
+        if parser is None:
+            return seg[1:-1]
+        try:
+            parser.parse(seg, dpi=72)
+            return seg
+        except Exception:
+            return seg[1:-1]
+    return _MATH_SEG_RE.sub(_repl, str(text or ""))
+
+
+def _wrap_rich_text(text, max_chars=92):
+    lines = []
+    for para in str(text or "").split("\n"):
+        if not para.strip():
+            lines.append("")
+            continue
+        parts = re.split(r"(\$[^$\n]+\$)", para)
+        tokens = []
+        for part in parts:
+            if not part:
+                continue
+            if _MATH_SEG_RE.fullmatch(part):
+                tokens.append(part)
+            else:
+                tokens.extend(part.split())
+        line = ""
+        for tok in tokens:
+            add = ("" if not line else " ") + tok
+            if line and len(line) + len(add) > max_chars:
+                lines.append(line)
+                line = tok
+            else:
+                line += add
+        if line:
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def _decode_b64_image(b64):
@@ -190,6 +243,43 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                          va=va, ha="left", linespacing=1.18, zorder=7)
             pdf.savefig(fig)
             plt.close(fig)
+
+            # Optional typed answer / notes slide (supports inline $...$ formulas)
+            typed_notes = str(entry.get("typed_notes") or "").strip()
+            if typed_notes:
+                fig_typed = plt.figure(figsize=(PAGE_W, PAGE_H))
+                fig_typed.add_artist(Rectangle((0, 0), 1, 1, transform=fig_typed.transFigure,
+                                               facecolor="white", edgecolor="none", zorder=0))
+                fig_typed.add_artist(Rectangle((0, 1 - 0.92 / PAGE_H), 1, 0.92 / PAGE_H,
+                                               transform=fig_typed.transFigure, facecolor=NAVY,
+                                               edgecolor="none", zorder=2))
+                fig_typed.add_artist(Rectangle((0, 1 - 0.97 / PAGE_H), 1, 0.05 / PAGE_H,
+                                               transform=fig_typed.transFigure, facecolor=GOLD,
+                                               edgecolor="none", zorder=3))
+                fig_typed.text(0.04, 1 - 0.46 / PAGE_H,
+                               f"{page.get('title', 'Slide')} — Typed Answer / Notes",
+                               color="white", fontsize=19, fontweight="bold", va="center")
+                clean_txt = _sanitize_math(typed_notes)
+                has_math = bool(_MATH_SEG_RE.search(clean_txt))
+                available_h = PAGE_H - 1.35
+                fs = 14.0
+                wrapped = clean_txt
+                while fs >= 8.0:
+                    chars = max(30, int((PAGE_W * 0.90 * 72) / (fs * 0.52)))
+                    wrapped = _wrap_rich_text(clean_txt, chars)
+                    n_lines = wrapped.count("\n") + 1
+                    if n_lines * fs * 1.35 / 72.0 <= available_h:
+                        break
+                    fs -= 0.5
+                t_art = fig_typed.text(0.05, 1 - 1.25 / PAGE_H, wrapped,
+                                       fontsize=fs, color=TEXT, va="top", ha="left",
+                                       linespacing=1.35, zorder=6)
+                try:
+                    t_art.set_parse_math(has_math)
+                except Exception:
+                    pass
+                pdf.savefig(fig_typed)
+                plt.close(fig_typed)
 
             # Optional uploaded image becomes its own slide right after this page
             if entry.get("image_b64"):

@@ -170,6 +170,7 @@ CREATE TABLE IF NOT EXISTS workbook_entries (
     image_mime       TEXT,
     handwriting_b64  TEXT,
     scratch_json     TEXT,
+    typed_notes      TEXT,
     updated_at       TEXT NOT NULL,
     UNIQUE (workbook_id, page_id, user_id)
 );
@@ -381,6 +382,7 @@ def create_schema(conn, drop=False):
             conn.execute("ALTER TABLE exercises ADD COLUMN IF NOT EXISTS reference_answer TEXT")
             conn.execute("ALTER TABLE workbook_entries ADD COLUMN IF NOT EXISTS handwriting_b64 TEXT")
             conn.execute("ALTER TABLE workbook_entries ADD COLUMN IF NOT EXISTS scratch_json TEXT")
+            conn.execute("ALTER TABLE workbook_entries ADD COLUMN IF NOT EXISTS typed_notes TEXT")
         else:
             cols = [r[1] for r in conn.execute("PRAGMA table_info(responses)").fetchall()]
             if "notes" not in cols:
@@ -414,6 +416,8 @@ def create_schema(conn, drop=False):
                 conn.execute("ALTER TABLE workbook_entries ADD COLUMN handwriting_b64 TEXT")
             if wcols and "scratch_json" not in wcols:
                 conn.execute("ALTER TABLE workbook_entries ADD COLUMN scratch_json TEXT")
+            if wcols and "typed_notes" not in wcols:
+                conn.execute("ALTER TABLE workbook_entries ADD COLUMN typed_notes TEXT")
     except Exception:
         pass
     conn.commit()
@@ -975,23 +979,24 @@ def get_workbook_entry(conn, workbook_id, page_id, user_id):
 
 def save_workbook_entry(conn, workbook_id, page_id, user_id, owner_role, values,
                         image_b64=None, image_mime=None, replace_image=False,
-                        handwriting_b64=None, scratch_json=None):
-    """Save a student's or teacher's workbook page values, handwriting ink, image and scratch paper."""
+                        handwriting_b64=None, scratch_json=None, typed_notes=None):
+    """Save a student's or teacher's workbook page values, handwriting, image, scratch and typed notes."""
     now = now_iso()
     values_json = json.dumps(values or {}, ensure_ascii=False)
     hw_val = None if handwriting_b64 is None else (str(handwriting_b64).strip() or None)
     scratch_val = None if scratch_json is None else (str(scratch_json).strip() or None)
+    typed_val = None if typed_notes is None else (str(typed_notes).strip() or None)
     existing = conn.execute(
         "SELECT * FROM workbook_entries WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
         (str(workbook_id), str(page_id), str(user_id))).fetchone()
     if existing is None:
         conn.execute(
             "INSERT INTO workbook_entries (workbook_id, page_id, user_id, owner_role, values_json, "
-            "image_b64, image_mime, handwriting_b64, scratch_json, updated_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "image_b64, image_mime, handwriting_b64, scratch_json, typed_notes, updated_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (str(workbook_id), str(page_id), str(user_id), owner_role, values_json,
              image_b64 if replace_image else None, image_mime if replace_image else None,
-             hw_val, scratch_val, now))
+             hw_val, scratch_val, typed_val, now))
     else:
         conn.execute(
             "UPDATE workbook_entries SET owner_role = ?, values_json = ?, updated_at = ? "
@@ -1012,6 +1017,11 @@ def save_workbook_entry(conn, workbook_id, page_id, user_id, owner_role, values,
                 "UPDATE workbook_entries SET scratch_json = ? "
                 "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
                 (scratch_val, str(workbook_id), str(page_id), str(user_id)))
+        if typed_notes is not None:
+            conn.execute(
+                "UPDATE workbook_entries SET typed_notes = ? "
+                "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+                (typed_val, str(workbook_id), str(page_id), str(user_id)))
     conn.commit()
     return get_workbook_entry(conn, workbook_id, page_id, user_id)
 

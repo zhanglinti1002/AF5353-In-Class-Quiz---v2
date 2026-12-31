@@ -310,6 +310,32 @@ except Exception:
     _drawing_pad_component = None
 
 
+_MATH_EDITOR_HTML = '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8" />\n<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mathlive@0.112.1/mathlive-static.css" />\n<script src="https://cdn.jsdelivr.net/npm/mathlive@0.112.1/mathlive.min.js"></script>\n<style>\n  html, body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; background: transparent; }\n  #wrap { border: 1px solid #c9d8ea; border-radius: 8px; padding: 10px; background: #f8fbff; }\n  math-field {\n    display: block; width: 100%; box-sizing: border-box; min-height: 56px;\n    font-size: 22px; padding: 6px 8px; background: #ffffff;\n    border: 1px solid #b9c8db; border-radius: 6px;\n  }\n  #tools { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }\n  .tbtn { background: #ffffff; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;\n          padding: 4px 8px; font-size: 12.5px; cursor: pointer; }\n  .tbtn:hover { background: #e2ebf6; }\n  #insert { background: #1e8449; color: #fff; border-color: #1e8449; font-weight: 700; padding: 6px 12px; }\n  #clear { background: #f0f4fa; }\n  #actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; flex-wrap: wrap; }\n  #note { color: #5b6b82; font-size: 12px; }\n</style>\n</head>\n<body>\n<div id="wrap">\n  <math-field id="mf" smart-mode="on" default-mode="math"></math-field>\n  <div id="tools">\n    <button class="tbtn" data-tex="\\frac{}{}">a/b 分数</button>\n    <button class="tbtn" data-tex="\\sqrt{}">√ 根号</button>\n    <button class="tbtn" data-tex="^{}">x² 上标</button>\n    <button class="tbtn" data-tex="_{}">xₙ 下标</button>\n    <button class="tbtn" data-tex="\\times">×</button>\n    <button class="tbtn" data-tex="\\div">÷</button>\n    <button class="tbtn" data-tex="\\pi">π</button>\n    <button class="tbtn" data-tex="\\alpha">α</button>\n    <button class="tbtn" data-tex="\\beta">β</button>\n    <button class="tbtn" data-tex="\\sum_{}^{}">Σ 求和</button>\n    <button class="tbtn" data-tex="\\left(\\right)">( )</button>\n    <button class="tbtn" id="keypad" type="button">⌨️ 数字/符号键盘</button>\n  </div>\n  <div id="actions">\n    <button class="tbtn" id="insert" type="button">✅ Insert formula into typed answer</button>\n    <button class="tbtn" id="clear" type="button">Clear formula</button>\n    <span id="note">Click symbols or type; no LaTeX knowledge needed.</span>\n  </div>\n</div>\n<script>\n(function () {\n  var mf = document.getElementById("mf");\n  function setFrame() {\n    try {\n      var h = Math.ceil(document.getElementById("wrap").getBoundingClientRect().height) + 18;\n      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: h }, "*");\n    } catch (e) {}\n  }\n  function insertTex(tex) {\n    try { mf.focus(); mf.insert(tex); setFrame(); } catch (e) {}\n  }\n  document.querySelectorAll(".tbtn[data-tex]").forEach(function (btn) {\n    btn.addEventListener("click", function () { insertTex(btn.getAttribute("data-tex")); });\n  });\n  document.getElementById("keypad").addEventListener("click", function () {\n    try { if (window.mathVirtualKeyboard) { window.mathVirtualKeyboard.show(); } mf.focus(); } catch (e) {}\n  });\n  document.getElementById("clear").addEventListener("click", function () {\n    try { mf.value = ""; mf.focus(); } catch (e) {}\n  });\n  document.getElementById("insert").addEventListener("click", function () {\n    var latex = "";\n    try { latex = String(mf.value || "").trim(); } catch (e) {}\n    if (!latex) {\n      document.getElementById("note").textContent = "Please enter a formula first.";\n      return;\n    }\n    try {\n      window.parent.postMessage({\n        isStreamlitMessage: true, type: "streamlit:setComponentValue",\n        value: { latex: latex, seq: Date.now() }, dataType: "json"\n      }, "*");\n      document.getElementById("note").textContent = "✓ Inserted into typed answer above/below.";\n    } catch (e) {}\n  });\n  window.addEventListener("message", function (event) {\n    var data = event.data;\n    if (!data || data.type !== "streamlit:render") return;\n    setFrame();\n  });\n  setTimeout(setFrame, 100);\n  setTimeout(setFrame, 600);\n  window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");\n})();\n</script>\n</body>\n</html>\n'
+_MATH_DIR = Path(tempfile.gettempdir()) / "af5353_math_editor"
+try:
+    _MATH_DIR.mkdir(parents=True, exist_ok=True)
+    (_MATH_DIR / "index.html").write_text(_MATH_EDITOR_HTML, encoding="utf-8")
+    _math_editor_component = components.declare_component("math_editor_v1", path=str(_MATH_DIR))
+except Exception:
+    _math_editor_component = None
+
+
+def _math_editor_widget(key):
+    """MathLive visual formula editor; returns (latex, seq) on Insert, else (None, None)."""
+    if _math_editor_component is None:
+        return None, None
+    try:
+        val = _math_editor_component(key=key, default=None)
+    except Exception:
+        return None, None
+    if isinstance(val, dict):
+        latex = str(val.get("latex") or "").strip()
+        seq = val.get("seq")
+        if latex:
+            return latex, seq
+    return None, None
+
+
 def _drawing_pad_widget(key, initial_image=None, height=500, background="", workbook_mode=False):
     """Custom multi-page handwriting canvas; returns list of page data URLs or None."""
     if _drawing_pad_component is None:
@@ -1950,6 +1976,23 @@ def _render_slide_workbook(user):
             current_ink = current_ink_pages[0] if current_ink_pages else ""
 
             st.markdown("---")
+            st.markdown("**⌨️ Typed answer / notes (optional — text + formulas)**")
+            typed_key = f"wb_typed_{user.get('user_id')}_{page['page_id']}"
+            if typed_key not in st.session_state:
+                st.session_state[typed_key] = entry.get("typed_notes") or ""
+            st.caption("Computer users can type here. Use the formula editor below to click symbols/templates "
+                       "(no LaTeX knowledge needed); formulas are inserted into the typed answer and rendered in the PDF.")
+            _math_key = f"wb_math_{user.get('user_id')}_{page['page_id']}"
+            math_val, math_seq = _math_editor_widget(_math_key)
+            _last_seq_key = _math_key + "_last_seq"
+            if math_val and math_seq is not None and st.session_state.get(_last_seq_key) != math_seq:
+                st.session_state[_last_seq_key] = math_seq
+                cur_txt = str(st.session_state.get(typed_key) or "")
+                add_f = "$" + math_val + "$"
+                st.session_state[typed_key] = (cur_txt + (" " if cur_txt and not cur_txt.endswith(" ") else "") + add_f).strip()
+            st.text_area("Typed answer / notes", key=typed_key, height=120)
+
+            st.markdown("---")
             st.markdown("**🗒️ Scratch paper for this question (optional)**")
             st.caption("Blank scratch pages are NOT included in the PDF. Use ＋ New page / 🗑 Delete page / "
                        "↑ Move up / ↓ Move down, click 💾 Save drawing inside the scratch pad, "
@@ -2017,14 +2060,16 @@ def _render_slide_workbook(user):
                 img_mime = None
                 replace_img = True
             scratch_val = None
+            typed_val = None
             if is_answer_page:
                 clean_scratch = [p for p in current_scratch if isinstance(p, str) and p]
                 scratch_val = json.dumps(clean_scratch, ensure_ascii=False) if clean_scratch else ""
+                typed_val = str(st.session_state.get(typed_key) or "")
             db.save_workbook_entry(
                 conn, cfg["workbook_id"], page["page_id"], user["user_id"], user.get("role"),
                 new_vals, image_b64=img_b64, image_mime=img_mime, replace_image=replace_img,
                 handwriting_b64=(current_ink or "") if is_answer_page else None,
-                scratch_json=scratch_val)
+                scratch_json=scratch_val, typed_notes=typed_val)
             st.session_state.pop(f"wb_pdf_bytes_{user.get('user_id')}", None)
             _flash(f"✅ Saved slide: {page.get('title')}")
             st.rerun()

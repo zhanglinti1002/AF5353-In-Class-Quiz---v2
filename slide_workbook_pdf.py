@@ -22,9 +22,23 @@ GOLD = "#B08D57"
 TEXT = "#12233f"
 
 
+def _b64_payload(b64):
+    s = str(b64 or "").strip()
+    if s.startswith("data:") and "," in s:
+        s = s.split(",", 1)[1]
+    return s
+
+
 def _decode_b64_image(b64):
     try:
-        return Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
+        return Image.open(io.BytesIO(base64.b64decode(_b64_payload(b64)))).convert("RGB")
+    except Exception:
+        return None
+
+
+def _decode_b64_rgba(b64):
+    try:
+        return Image.open(io.BytesIO(base64.b64decode(_b64_payload(b64)))).convert("RGBA")
     except Exception:
         return None
 
@@ -90,6 +104,7 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
 
         # ---------------- Workbook pages ----------------
         for page in pages:
+            entry = entries_by_page.get(page.get("page_id")) or {}
             bg_path = page.get("background")
             fig = plt.figure(figsize=(PAGE_W, PAGE_H))
             ax_bg = fig.add_axes([0, 0, 1, 1])
@@ -102,13 +117,20 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                 if not bg_file.is_absolute():
                     bg_file = _P(__file__).resolve().parent / bg_file
                 bg_img = Image.open(bg_file).convert("RGB")
+                ink_b64 = entry.get("handwriting_b64")
+                if ink_b64:
+                    ink_img = _decode_b64_rgba(ink_b64)
+                    if ink_img is not None:
+                        base_rgba = bg_img.convert("RGBA")
+                        ink_img = ink_img.resize(base_rgba.size)
+                        base_rgba.alpha_composite(ink_img, (0, 0))
+                        bg_img = base_rgba.convert("RGB")
                 ax_bg.imshow(bg_img, extent=[0, 1, 0, 1], aspect="auto", zorder=0)
             except Exception:
                 fig.text(0.5, 0.5, "(slide background not found)", ha="center", va="center",
                          color="#888888", fontsize=16)
                 ax_bg.axis("off")
 
-            entry = entries_by_page.get(page.get("page_id")) or {}
             try:
                 import json as _json
                 values = _json.loads(entry.get("values_json") or "{}")
@@ -166,4 +188,34 @@ def build_workbook_pdf(cfg, entries_by_page, user, generated=None) -> bytes:
                          va=va, ha="left", linespacing=1.18, zorder=7)
             pdf.savefig(fig)
             plt.close(fig)
+
+            # Optional uploaded image becomes its own slide right after this page
+            if entry.get("image_b64"):
+                uploaded_img = _decode_b64_image(entry.get("image_b64"))
+                if uploaded_img is not None:
+                    fig2 = plt.figure(figsize=(PAGE_W, PAGE_H))
+                    fig2.add_artist(Rectangle((0, 0), 1, 1, transform=fig2.transFigure,
+                                              facecolor="white", edgecolor="none", zorder=0))
+                    fig2.add_artist(Rectangle((0, 1 - 0.92 / PAGE_H), 1, 0.92 / PAGE_H,
+                                              transform=fig2.transFigure, facecolor=NAVY,
+                                              edgecolor="none", zorder=2))
+                    fig2.add_artist(Rectangle((0, 1 - 0.97 / PAGE_H), 1, 0.05 / PAGE_H,
+                                              transform=fig2.transFigure, facecolor=GOLD,
+                                              edgecolor="none", zorder=3))
+                    fig2.text(0.04, 1 - 0.46 / PAGE_H,
+                              f"{page.get('title', 'Slide')} — Uploaded Image",
+                              color="white", fontsize=20, fontweight="bold", va="center")
+                    iw, ih = uploaded_img.size
+                    box_w_in = PAGE_W * 0.86
+                    box_h_in = PAGE_H - 1.35
+                    ratio = min(box_w_in / max(1, iw), box_h_in / max(1, ih))
+                    dw = max(0.01, iw * ratio) / PAGE_W
+                    dh = max(0.01, ih * ratio) / PAGE_H
+                    left = (1.0 - dw) / 2.0
+                    bottom = (0.28 / PAGE_H) + (box_h_in - ih * ratio) / 2.0 / PAGE_H
+                    ax_up = fig2.add_axes([left, bottom, dw, dh], zorder=5)
+                    ax_up.imshow(uploaded_img)
+                    ax_up.axis("off")
+                    pdf.savefig(fig2)
+                    plt.close(fig2)
     return buf.getvalue()

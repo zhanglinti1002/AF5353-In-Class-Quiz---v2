@@ -15,7 +15,11 @@
     position: relative; border: 1.5px solid #b9c8db; border-radius: 8px;
     overflow: auto; background: #ffffff; height: 330px;
   }
-  #stage { position: relative; width: 100%; height: 330px; min-width: 100%; }
+  #stage { position: relative; width: 100%; height: 330px; min-width: 100%; background: #ffffff; }
+  #bgLayer {
+    position: absolute; inset: 0; z-index: 0; background-color: #ffffff;
+    background-size: 100% 100%; background-position: center; background-repeat: no-repeat;
+  }
   canvas {
     position: absolute; left: 0; top: 0; width: 100%; height: 100%;
     display: block; touch-action: none; cursor: crosshair;
@@ -52,6 +56,7 @@
 <div id="wrap">
   <div id="padbox">
     <div id="stage">
+      <div id="bgLayer"></div>
       <canvas id="pad" width="1200" height="540"></canvas>
       <div id="gridOverlay"></div>
       <div id="hint">Draw here with mouse / finger / stylus</div>
@@ -91,7 +96,9 @@
   var canvas = document.getElementById("pad");
   var ctx = canvas.getContext("2d");
   var stage = document.getElementById("stage");
+  var bgLayer = document.getElementById("bgLayer");
   var gridOverlay = document.getElementById("gridOverlay");
+  var workbookMode = false;
   var hint = document.getElementById("hint");
   var note = document.getElementById("note");
   var sizeInput = document.getElementById("size");
@@ -179,11 +186,11 @@
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.lineWidth = cssStrokeWidth() * scale;
-    ctx.strokeStyle = (tool === "eraser") ? "#ffffff" : "#12233f";
+    ctx.globalCompositeOperation = (tool === "eraser") ? "destination-out" : "source-over";
+    ctx.strokeStyle = "#12233f";
   }
   function clearCanvas() {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     hasInk = false;
     applyStrokeStyle();
   }
@@ -197,8 +204,7 @@
     }
     var img = new Image();
     img.onload = function () {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       hasInk = true;
       hint.style.display = "none";
@@ -225,8 +231,19 @@
     document.getElementById("delPage").textContent = (pages.length <= 1) ? "🗑 Clear page" : "🗑 Delete page";
   }
 
+  function exportCurrentPage() {
+    if (!hasInk) return "";
+    if (workbookMode) return canvas.toDataURL("image/png");
+    var tmp = document.createElement("canvas");
+    tmp.width = canvas.width; tmp.height = canvas.height;
+    var tctx = tmp.getContext("2d");
+    tctx.fillStyle = "#ffffff";
+    tctx.fillRect(0, 0, tmp.width, tmp.height);
+    tctx.drawImage(canvas, 0, 0);
+    return tmp.toDataURL("image/png");
+  }
   function syncCurrentPage() {
-    pages[cur] = hasInk ? canvas.toDataURL("image/png") : "";
+    pages[cur] = exportCurrentPage();
   }
 
   function loadPage(index) {
@@ -398,6 +415,19 @@
     var incoming = normalizeImages(args.value);
     var incomingKey = JSON.stringify(incoming);
     if (!initialized) {
+      workbookMode = !!args.workbook_mode;
+      var bg = args.background || "";
+      if (bg) { bgLayer.style.backgroundImage = 'url("' + bg + '")'; }
+      if (workbookMode) {
+        ["prevPage", "nextPage", "pageSel", "addPage", "delPage", "upPage", "downPage"].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.style.display = "none";
+        });
+        gridChk.checked = false;
+        gridOverlay.style.display = "none";
+        MAX_PAGES = 1;
+        hint.textContent = "Write directly on the slide with mouse / finger / stylus";
+      }
       initialized = true;
       lastExternal = incomingKey;
       pages = incoming.length ? incoming.slice() : [""];

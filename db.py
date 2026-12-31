@@ -165,10 +165,11 @@ CREATE TABLE IF NOT EXISTS workbook_entries (
     page_id       TEXT NOT NULL,
     user_id       TEXT NOT NULL,
     owner_role    TEXT,
-    values_json   TEXT,
-    image_b64     TEXT,
-    image_mime    TEXT,
-    updated_at    TEXT NOT NULL,
+    values_json      TEXT,
+    image_b64        TEXT,
+    image_mime       TEXT,
+    handwriting_b64  TEXT,
+    updated_at       TEXT NOT NULL,
     UNIQUE (workbook_id, page_id, user_id)
 );
 """
@@ -360,6 +361,7 @@ def create_schema(conn, drop=False):
             conn.execute("ALTER TABLE issues ADD COLUMN IF NOT EXISTS approved_by TEXT")
             conn.execute("ALTER TABLE issues ADD COLUMN IF NOT EXISTS approved_at TEXT")
             conn.execute("ALTER TABLE exercises ADD COLUMN IF NOT EXISTS reference_answer TEXT")
+            conn.execute("ALTER TABLE workbook_entries ADD COLUMN IF NOT EXISTS handwriting_b64 TEXT")
         else:
             cols = [r[1] for r in conn.execute("PRAGMA table_info(responses)").fetchall()]
             if "notes" not in cols:
@@ -388,6 +390,9 @@ def create_schema(conn, drop=False):
             ecols = [r[1] for r in conn.execute("PRAGMA table_info(exercises)").fetchall()]
             if "reference_answer" not in ecols:
                 conn.execute("ALTER TABLE exercises ADD COLUMN reference_answer TEXT")
+            wcols = [r[1] for r in conn.execute("PRAGMA table_info(workbook_entries)").fetchall()]
+            if wcols and "handwriting_b64" not in wcols:
+                conn.execute("ALTER TABLE workbook_entries ADD COLUMN handwriting_b64 TEXT")
     except Exception:
         pass
     conn.commit()
@@ -948,19 +953,22 @@ def get_workbook_entry(conn, workbook_id, page_id, user_id):
 
 
 def save_workbook_entry(conn, workbook_id, page_id, user_id, owner_role, values,
-                        image_b64=None, image_mime=None, replace_image=False):
-    """Save a student's or teacher's workbook page values and optional image."""
+                        image_b64=None, image_mime=None, replace_image=False,
+                        handwriting_b64=None):
+    """Save a student's or teacher's workbook page values, optional handwriting ink and image."""
     now = now_iso()
     values_json = json.dumps(values or {}, ensure_ascii=False)
+    hw_val = None if handwriting_b64 is None else (str(handwriting_b64).strip() or None)
     existing = conn.execute(
         "SELECT * FROM workbook_entries WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
         (str(workbook_id), str(page_id), str(user_id))).fetchone()
     if existing is None:
         conn.execute(
             "INSERT INTO workbook_entries (workbook_id, page_id, user_id, owner_role, values_json, "
-            "image_b64, image_mime, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "image_b64, image_mime, handwriting_b64, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (str(workbook_id), str(page_id), str(user_id), owner_role, values_json,
-             image_b64 if replace_image else None, image_mime if replace_image else None, now))
+             image_b64 if replace_image else None, image_mime if replace_image else None,
+             hw_val, now))
     else:
         conn.execute(
             "UPDATE workbook_entries SET owner_role = ?, values_json = ?, updated_at = ? "
@@ -971,6 +979,11 @@ def save_workbook_entry(conn, workbook_id, page_id, user_id, owner_role, values,
                 "UPDATE workbook_entries SET image_b64 = ?, image_mime = ? "
                 "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
                 (image_b64, image_mime, str(workbook_id), str(page_id), str(user_id)))
+        if handwriting_b64 is not None:
+            conn.execute(
+                "UPDATE workbook_entries SET handwriting_b64 = ? "
+                "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+                (hw_val, str(workbook_id), str(page_id), str(user_id)))
     conn.commit()
     return get_workbook_entry(conn, workbook_id, page_id, user_id)
 

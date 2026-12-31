@@ -46,9 +46,14 @@
     <button class="tbtn" data-tex="\frac{\placeholder{}}{\placeholder{}}" type="button">Fraction</button>
     <button class="tbtn" data-tex="\sqrt{\placeholder{}}" type="button">√ Root</button>
     <button class="tbtn" data-tex="\sqrt[\placeholder{}]{\placeholder{}}" type="button">nth Root</button>
-    <button class="tbtn" data-tex="^{\placeholder{}}" type="button">x² Power</button>
-    <button class="tbtn" data-tex="_{\placeholder{}}" type="button">xₙ Subscript</button>
-    <button class="tbtn" data-tex="_{\placeholder{}}^{\placeholder{}}" type="button">Sub + Sup</button>
+    <button class="tbtn" data-tex="\placeholder{}^{\placeholder{}}" type="button">x² Superscript</button>
+    <button class="tbtn" data-tex="\placeholder{}_{\placeholder{}}" type="button">xₙ Subscript</button>
+    <button class="tbtn" data-tex="\placeholder{}_{\placeholder{}}^{\placeholder{}}" type="button">xₙ² Sub + Sup</button>
+    <button class="tbtn" data-tex="\bar{\placeholder{}}" type="button">x̄ Average bar</button>
+    <button class="tbtn" data-tex="\overline{\placeholder{}}" type="button">x̅ Overline</button>
+    <button class="tbtn" data-tex="\hat{\placeholder{}}" type="button">x̂ Hat</button>
+    <button class="tbtn" data-tex="\tilde{\placeholder{}}" type="button">x̃ Tilde</button>
+    <button class="tbtn" data-tex="\underline{\placeholder{}}" type="button">x̲ Underline</button>
     <button class="tbtn" data-tex="\left(\placeholder{}\right)" type="button">( )</button>
     <button class="tbtn" data-tex="\left|\placeholder{}\right|" type="button">|x|</button>
     <button class="tbtn" data-tex="\sum_{\placeholder{}}^{\placeholder{}}" type="button">Σ Sum</button>
@@ -83,8 +88,12 @@
     <button class="tbtn secondary" id="keypad" type="button">⌨️ Show Math Keypad</button>
   </div>
   <div id="actions">
+    <button class="tbtn" id="backspaceEq" type="button">⌫ Backspace formula</button>
     <button class="tbtn primary" id="insertEq" type="button">✅ Insert equation into text</button>
     <button class="tbtn" id="clearEq" type="button">Clear equation field</button>
+    <button class="tbtn" id="undoText" type="button">↶ Undo</button>
+    <button class="tbtn" id="redoText" type="button">↷ Redo</button>
+    <button class="tbtn" id="deleteText" type="button">⌫ Delete</button>
     <button class="tbtn primary" id="applyText" type="button">💾 Apply text to slide</button>
     <button class="tbtn secondary" id="clearText" type="button">Clear text</button>
     <span id="note">Type text above; insert equations inline; then click Apply text.</span>
@@ -99,6 +108,9 @@
   var initialized = false;
   var lastSent = null;
   var lastExternal = null;
+  var historyStack = [];
+  var historyIdx = -1;
+  var histTimer = null;
 
   function setFrame() {
     try {
@@ -168,6 +180,7 @@
         });
       }
     });
+    snapshotNow();
   }
   function serializeNode(node, isRoot) {
     if (node.nodeType === 3) return node.textContent;
@@ -188,9 +201,83 @@
     return t.replace(/ /g, " ").replace(/\n+$/g, "");
   }
 
+  function updateHistButtons() {
+    var u = document.getElementById("undoText");
+    var r = document.getElementById("redoText");
+    if (u) u.disabled = (historyIdx <= 0);
+    if (r) r.disabled = (historyIdx >= historyStack.length - 1);
+  }
+  function snapshotNow() {
+    var cur = editor.innerHTML;
+    if (historyIdx >= 0 && historyStack[historyIdx] === cur) return;
+    historyStack = historyStack.slice(0, historyIdx + 1);
+    historyStack.push(cur);
+    if (historyStack.length > 80) historyStack.shift();
+    historyIdx = historyStack.length - 1;
+    updateHistButtons();
+  }
+  function scheduleSnapshot() {
+    if (histTimer) clearTimeout(histTimer);
+    histTimer = setTimeout(function () { histTimer = null; snapshotNow(); }, 350);
+  }
+  function resetHistory() {
+    historyStack = [editor.innerHTML];
+    historyIdx = 0;
+    updateHistButtons();
+  }
+  function undoText() {
+    if (historyIdx > 0) {
+      historyIdx -= 1;
+      editor.innerHTML = historyStack[historyIdx];
+      updateHistButtons();
+      setNote("Undo applied.");
+      saveSelection();
+      setFrame();
+    }
+  }
+  function redoText() {
+    if (historyIdx < historyStack.length - 1) {
+      historyIdx += 1;
+      editor.innerHTML = historyStack[historyIdx];
+      updateHistButtons();
+      setNote("Redo applied.");
+      saveSelection();
+      setFrame();
+    }
+  }
+  function deleteEditorSelection() {
+    try {
+      editor.focus();
+      var sel = window.getSelection();
+      var hasSel = false;
+      if (sel && sel.rangeCount > 0) {
+        var r = sel.getRangeAt(0);
+        if (!r.collapsed && (editor.contains(r.commonAncestorContainer) || r.commonAncestorContainer === editor)) {
+          r.deleteContents();
+          hasSel = true;
+        }
+      }
+      if (!hasSel) {
+        if (savedRange) {
+          var s2 = window.getSelection();
+          s2.removeAllRanges();
+          s2.addRange(savedRange.cloneRange());
+        }
+        try { document.execCommand("delete"); } catch (e) {
+          // fallback: delete last child node (e.g. a formula span)
+          if (editor.lastChild) editor.removeChild(editor.lastChild);
+        }
+      }
+      saveSelection();
+      snapshotNow();
+      setFrame();
+      setNote("Deleted.");
+    } catch (e) {}
+  }
+
   editor.addEventListener("keyup", saveSelection);
   editor.addEventListener("mouseup", saveSelection);
-  editor.addEventListener("input", saveSelection);
+  editor.addEventListener("input", function () { saveSelection(); scheduleSnapshot(); });
   editor.addEventListener("blur", saveSelection);
 
   document.querySelectorAll(".tbtn[data-tex]").forEach(function (btn) {
@@ -202,17 +289,30 @@
       } catch (e) {}
     });
   });
+  document.getElementById("backspaceEq").addEventListener("click", function () {
+    try { mf.focus(); mf.executeCommand("deleteBackward"); } catch (e) {}
+  });
+  document.getElementById("undoText").addEventListener("click", undoText);
+  document.getElementById("redoText").addEventListener("click", redoText);
+  document.getElementById("deleteText").addEventListener("click", deleteEditorSelection);
   document.getElementById("nextPh").addEventListener("click", function () {
     try { mf.focus(); mf.executeCommand("moveToNextPlaceholder"); } catch (e) {}
   });
   document.getElementById("prevPh").addEventListener("click", function () {
     try { mf.focus(); mf.executeCommand("moveToPreviousPlaceholder"); } catch (e) {}
   });
-  document.getElementById("keypad").addEventListener("click", function () {
+  function showMathKeyboard() {
+    try { mf.focus(); } catch (e) {}
     try {
-      if (window.mathVirtualKeyboard && window.mathVirtualKeyboard.show) window.mathVirtualKeyboard.show();
-      mf.focus();
+      if (window.mathVirtualKeyboard && window.mathVirtualKeyboard.show) {
+        setTimeout(function () { try { window.mathVirtualKeyboard.show(); } catch (e) {} }, 40);
+      }
     } catch (e) {}
+  }
+  document.getElementById("keypad").addEventListener("click", showMathKeyboard);
+  mf.addEventListener("pointerdown", showMathKeyboard);
+  mf.addEventListener("focus", function () {
+    if (navigator.maxTouchPoints > 0 || window.matchMedia("(pointer: coarse)").matches) showMathKeyboard();
   });
   document.getElementById("clearEq").addEventListener("click", function () {
     try { mf.value = ""; mf.focus(); } catch (e) {}
@@ -239,6 +339,8 @@
       }
       try { mf.value = ""; } catch (e) {}
       editor.focus();
+      saveSelection();
+      snapshotNow();
       setNote("Equation inserted into the text above. You can type before/after it, or click Apply text when done.");
       setFrame();
     } catch (e) { setNote("Could not insert equation: " + e); }
@@ -246,6 +348,7 @@
   document.getElementById("clearText").addEventListener("click", function () {
     editor.innerHTML = "";
     editor.focus();
+    snapshotNow();
     setNote("Text cleared. Click Apply text to send the empty text to the slide.");
   });
   document.getElementById("applyText").addEventListener("click", function () {
@@ -271,9 +374,11 @@
       initialized = true;
       lastExternal = incoming;
       renderFromText(incoming);
+      resetHistory();
     } else if (incoming !== lastExternal && incoming !== lastSent) {
       lastExternal = incoming;
       renderFromText(incoming);
+      resetHistory();
     }
   });
   setTimeout(setFrame, 100);

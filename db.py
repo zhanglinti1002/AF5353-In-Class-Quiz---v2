@@ -225,11 +225,13 @@ class PostgresConnection:
 
     dialect = "postgres"
 
-    def __init__(self, url=None, conn=None, pool=None):
+    def __init__(self, url=None, conn=None, pool=None, pool_sem=None):
         import psycopg2
         import psycopg2.extras
         self._psycopg2 = psycopg2
         self._pool = pool
+        self._pool_sem = pool_sem
+        self._sem_released = False
         if conn is not None:
             self._conn = conn
         else:
@@ -279,11 +281,19 @@ class PostgresConnection:
                     pass
         else:
             self._conn.close()
+        if self._pool_sem is not None and not self._sem_released:
+            try:
+                self._pool_sem.release()
+            except Exception:
+                pass
+            self._sem_released = True
 
 
 _PG_POOL = None
 _PG_POOL_URL = None
 _PG_POOL_LOCK = threading.Lock()
+_PG_POOL_MAX = 20
+_PG_POOL_SEM = threading.BoundedSemaphore(_PG_POOL_MAX)
 
 
 def _get_pg_pool(url: str):
@@ -293,7 +303,7 @@ def _get_pg_pool(url: str):
             try:
                 from psycopg2.pool import ThreadedConnectionPool
                 import psycopg2.extras
-                _PG_POOL = ThreadedConnectionPool(1, 20, url,
+                _PG_POOL = ThreadedConnectionPool(1, _PG_POOL_MAX, url,
                                                   cursor_factory=psycopg2.extras.DictCursor)
                 _PG_POOL_URL = url
             except Exception:
@@ -307,14 +317,21 @@ def get_connection(db_path=None):
         if url:
             pool = _get_pg_pool(url)
             if pool is not None:
+                sem = _PG_POOL_SEM
+                acquired = False
                 try:
+                    acquired = sem.acquire(timeout=30)
                     conn = pool.getconn()
                     if getattr(conn, "closed", 0):
                         pool.putconn(conn, close=True)
                         conn = pool.getconn()
-                    return PostgresConnection(conn=conn, pool=pool)
+                    return PostgresConnection(conn=conn, pool=pool, pool_sem=sem)
                 except Exception:
-                    pass
+                    if acquired:
+                        try:
+                            sem.release()
+                        except Exception:
+                            pass
             return PostgresConnection(url)
         path = config.DB_PATH
     else:

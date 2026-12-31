@@ -24,6 +24,7 @@ import json
 import random
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -66,6 +67,7 @@ def _bootstrap():
 _bootstrap()
 
 COOKIE_NAME = "af5353_quiz_student"
+_PDF_BUILD_LOCK = threading.Lock()
 COOKIE_MAX_AGE_DAYS = 60
 
 
@@ -2000,12 +2002,16 @@ def _render_slide_workbook(user):
             img_mime = entry.get("image_mime")
             if img_up is not None:
                 raw = img_up.getvalue() if hasattr(img_up, "getvalue") else bytes(img_up)
-                if len(raw) > 15 * 1024 * 1024:
-                    st.error("Image is too large (max 15 MB).")
+                if len(raw) > 10 * 1024 * 1024:
+                    st.error("Image is too large (max 10 MB).")
                 else:
-                    img_b64 = base64.b64encode(raw).decode("ascii")
-                    img_mime = getattr(img_up, "type", None) or "image/jpeg"
-                    replace_img = True
+                    try:
+                        prepared = _prepare_photo(img_up)
+                        img_b64 = prepared.get("data_b64", "")
+                        img_mime = prepared.get("mime", "image/jpeg")
+                        replace_img = True
+                    except Exception as ie:
+                        st.error(f"Could not process image: {ie}")
             elif img_rm:
                 img_b64 = None
                 img_mime = None
@@ -2034,7 +2040,8 @@ def _render_slide_workbook(user):
                 with st.spinner("Building Slide Workbook PDF..."):
                     db_entries = {e["page_id"]: e for e in
                                   db.get_workbook_entries(conn, cfg["workbook_id"], user["user_id"])}
-                    pdf_bytes = build_workbook_pdf(cfg, db_entries, user)
+                    with _PDF_BUILD_LOCK:
+                        pdf_bytes = build_workbook_pdf(cfg, db_entries, user)
                     st.session_state[f"wb_pdf_bytes_{user.get('user_id')}"] = pdf_bytes
                 _flash("✅ Slide Workbook PDF generated.")
             except Exception as exc:
@@ -2129,11 +2136,12 @@ def _page_teacher_report(staff):
                                     plist.extend(_handwriting_photo_dicts(r))
                                 photos_lookup[(ex_id, uid)] = plist
                         total_students = len(db.list_students(conn, include_test=False))
-                        pdf_bytes = build_teacher_report_pdf(
-                            selected_exs, responses_by_ex, photos_lookup, teacher_lookup,
-                            total_students=total_students, lecture=lec,
-                            include_images=include_images,
-                            generated_by=_display_name(staff))
+                        with _PDF_BUILD_LOCK:
+                            pdf_bytes = build_teacher_report_pdf(
+                                selected_exs, responses_by_ex, photos_lookup, teacher_lookup,
+                                total_students=total_students, lecture=lec,
+                                include_images=include_images,
+                                generated_by=_display_name(staff))
                         st.session_state["teacher_report_pdf"] = {
                             "bytes": pdf_bytes,
                             "label": f"{lecture_sel} / {ex_sel}",

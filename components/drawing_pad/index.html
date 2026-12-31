@@ -3,32 +3,62 @@
 <head>
 <meta charset="utf-8" />
 <style>
-  html, body { margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif; }
+  html, body {
+    margin: 0; padding: 0; background: transparent; font-family: Arial, Helvetica, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
   #wrap { width: 100%; }
-  #padbox { position: relative; border: 1.5px solid #b9c8db; border-radius: 8px; overflow: hidden; background: #ffffff; }
-  canvas { display: block; width: 100%; height: 330px; touch-action: none; cursor: crosshair; }
-  #hint { position: absolute; left: 12px; top: 10px; color: #9aa9bb; font-size: 13px; pointer-events: none; }
-  #bar { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; gap: 8px; flex-wrap: wrap; }
-  #tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #padbox {
+    position: relative; border: 1.5px solid #b9c8db; border-radius: 8px;
+    overflow: auto; background: #ffffff; height: 330px;
+  }
+  #stage { position: relative; width: 100%; height: 330px; min-width: 100%; }
+  canvas {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; cursor: crosshair;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 1;
+  }
+  #gridOverlay {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none;
+    background-image:
+      linear-gradient(to right, rgba(31,56,100,0.16) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(31,56,100,0.16) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  #hint { position: absolute; left: 12px; top: 10px; color: #9aa9bb; font-size: 13px; pointer-events: none; z-index: 6; }
+  #bar { margin-top: 8px; display: flex; flex-direction: column; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .toolbtn { background: #f0f4fa; border: 1px solid #b9c8db; color: #1f3864; border-radius: 6px;
-             padding: 6px 12px; font-size: 13px; cursor: pointer; }
+             padding: 6px 11px; font-size: 13px; cursor: pointer; }
   .toolbtn:hover { background: #e2ebf6; }
+  .toolbtn:disabled { opacity: 0.45; cursor: default; }
   .toolbtn.active { background: #1f3864; color: #ffffff; border-color: #1f3864; }
   #save { background: #1e8449; color: #ffffff; border-color: #1e8449; font-weight: 700; }
   #save:hover { background: #196f3d; }
   .sizebox { display: flex; align-items: center; gap: 6px; color: #1f3864; font-size: 12.5px; }
-  .sizebox input[type=range] { width: 90px; }
-  #note { color: #7b8a9c; font-size: 12px; width: 100%; }
+  .sizebox input[type=range] { width: 85px; }
+  #pageSel { font-size: 13px; padding: 4px 6px; border: 1px solid #b9c8db; border-radius: 6px; color: #1f3864; }
+  .lbl { font-size: 12.5px; color: #1f3864; }
+  #note { color: #7b8a9c; font-size: 12px; }
 </style>
 </head>
 <body>
 <div id="wrap">
   <div id="padbox">
-    <canvas id="pad" width="1200" height="540"></canvas>
-    <div id="hint">Draw here with mouse / finger / stylus</div>
+    <div id="stage">
+      <canvas id="pad" width="1200" height="540"></canvas>
+      <div id="gridOverlay"></div>
+      <div id="hint">Draw here with mouse / finger / stylus</div>
+    </div>
   </div>
   <div id="bar">
-    <div id="tools">
+    <div class="row" id="tools">
       <button id="pen" class="toolbtn active" type="button">✏️ Pen</button>
       <button id="eraser" class="toolbtn" type="button">🧽 Eraser</button>
       <span class="sizebox">
@@ -37,30 +67,103 @@
       </span>
       <button id="clear" class="toolbtn" type="button">Clear</button>
       <button id="save" class="toolbtn" type="button">💾 Save drawing</button>
+      <label class="lbl"><input id="gridChk" type="checkbox" checked /> Grid</label>
     </div>
-    <span id="note">Draw freely — click 💾 Save drawing when finished (then Submit/Update or Save teacher answer).</span>
+    <div class="row" id="pagebar">
+      <button id="prevPage" class="toolbtn" type="button">◀ Prev</button>
+      <select id="pageSel"></select>
+      <button id="nextPage" class="toolbtn" type="button">Next ▶</button>
+      <button id="addPage" class="toolbtn" type="button">＋ New page</button>
+      <button id="delPage" class="toolbtn" type="button">🗑 Delete page</button>
+      <button id="upPage" class="toolbtn" type="button">↑ Move up</button>
+      <button id="downPage" class="toolbtn" type="button">↓ Move down</button>
+      <span class="lbl">Zoom</span>
+      <button id="zoomOut" class="toolbtn" type="button">−</button>
+      <span id="zoomLbl" class="lbl">100%</span>
+      <button id="zoomIn" class="toolbtn" type="button">+</button>
+      <button id="zoomReset" class="toolbtn" type="button">Reset</button>
+    </div>
+    <span id="note">Draw freely — you can add multiple pages, reorder/delete pages, then click 💾 Save drawing.</span>
   </div>
 </div>
 <script>
 (function () {
   var canvas = document.getElementById("pad");
   var ctx = canvas.getContext("2d");
+  var stage = document.getElementById("stage");
+  var gridOverlay = document.getElementById("gridOverlay");
   var hint = document.getElementById("hint");
   var note = document.getElementById("note");
   var sizeInput = document.getElementById("size");
   var penBtn = document.getElementById("pen");
   var eraserBtn = document.getElementById("eraser");
+  var pageSel = document.getElementById("pageSel");
+  var gridChk = document.getElementById("gridChk");
+  var zoomLbl = document.getElementById("zoomLbl");
+
   var drawing = false;
   var lastX = 0, lastY = 0;
   var hasInk = false;
   var tool = "pen";
+  var zoom = 1.0;
+  var MAX_PAGES = 10;
+  var pages = [""];
+  var cur = 0;
   var lastSent = null;
   var lastExternal = null;
   var initialized = false;
 
+  function hardenParent() {
+    try {
+      var P = window.parent;
+      var doc = P && P.document;
+      if (!doc) return;
+      if (!doc.getElementById("af5353-pad-noselect")) {
+        var st = doc.createElement("style");
+        st.id = "af5353-pad-noselect";
+        st.textContent = "body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; -webkit-tap-highlight-color: transparent !important; }";
+        (doc.head || doc.documentElement).appendChild(st);
+      }
+      if (!P.__af5353PadHarden) {
+        P.__af5353PadHarden = true;
+        doc.addEventListener("selectstart", function (e) { e.preventDefault(); }, true);
+        doc.addEventListener("contextmenu", function (e) { e.preventDefault(); }, true);
+      }
+    } catch (e) {}
+  }
+  function clearParentSelection() {
+    try {
+      var P = window.parent;
+      if (P && P.getSelection) { P.getSelection().removeAllRanges(); }
+    } catch (e) {}
+  }
+  hardenParent();
+
   function setNote(msg, isError) {
     note.textContent = msg;
     note.style.color = isError ? "#c0392b" : "#7b8a9c";
+  }
+  function setSavedNote(msg) {
+    note.textContent = msg;
+    note.style.color = "#1e8449";
+  }
+
+  function setFrame() {
+    try {
+      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 500 }, "*");
+    } catch (e) {}
+  }
+
+  function sendValue(imgs) {
+    lastSent = JSON.stringify(imgs);
+    try {
+      window.parent.postMessage({
+        isStreamlitMessage: true,
+        type: "streamlit:setComponentValue",
+        value: { images: imgs },
+        dataType: "json"
+      }, "*");
+    } catch (e) {}
   }
 
   function cssStrokeWidth() {
@@ -68,7 +171,6 @@
     if (isNaN(v)) v = 1.6;
     return (tool === "eraser") ? Math.max(8, v * 6) : v;
   }
-
   function applyStrokeStyle() {
     var r = canvas.getBoundingClientRect();
     var scaleX = canvas.width / Math.max(1, r.width);
@@ -79,38 +181,18 @@
     ctx.lineWidth = cssStrokeWidth() * scale;
     ctx.strokeStyle = (tool === "eraser") ? "#ffffff" : "#12233f";
   }
-
-  function initCanvas() {
+  function clearCanvas() {
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     hasInk = false;
     applyStrokeStyle();
   }
-  initCanvas();
-
-  function setFrame() {
-    try {
-      window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:setFrameHeight", height: 405 }, "*");
-    } catch (e) {}
-  }
-
-  function sendValue(img) {
-    lastSent = img;
-    try {
-      window.parent.postMessage({
-        isStreamlitMessage: true,
-        type: "streamlit:setComponentValue",
-        value: { image: img },
-        dataType: "json"
-      }, "*");
-    } catch (e) {}
-  }
-
-  function loadImage(dataUrl) {
+  function loadImageToCanvas(dataUrl, done) {
     if (!dataUrl) {
-      initCanvas();
+      clearCanvas();
       hint.style.display = "block";
       hint.textContent = "Draw here with mouse / finger / stylus";
+      if (done) done();
       return;
     }
     var img = new Image();
@@ -121,9 +203,49 @@
       hasInk = true;
       hint.style.display = "none";
       applyStrokeStyle();
+      if (done) done();
     };
-    img.onerror = function () { initCanvas(); };
+    img.onerror = function () { clearCanvas(); if (done) done(); };
     img.src = dataUrl;
+  }
+
+  function refreshPageUI() {
+    pageSel.innerHTML = "";
+    for (var i = 0; i < pages.length; i++) {
+      var opt = document.createElement("option");
+      opt.value = String(i);
+      opt.text = "Page " + (i + 1) + " / " + pages.length;
+      pageSel.appendChild(opt);
+    }
+    pageSel.value = String(cur);
+    document.getElementById("prevPage").disabled = (cur <= 0);
+    document.getElementById("nextPage").disabled = (cur >= pages.length - 1);
+    document.getElementById("upPage").disabled = (cur <= 0);
+    document.getElementById("downPage").disabled = (cur >= pages.length - 1);
+    document.getElementById("delPage").textContent = (pages.length <= 1) ? "🗑 Clear page" : "🗑 Delete page";
+  }
+
+  function syncCurrentPage() {
+    pages[cur] = hasInk ? canvas.toDataURL("image/png") : "";
+  }
+
+  function loadPage(index) {
+    cur = Math.max(0, Math.min(pages.length - 1, index));
+    refreshPageUI();
+    loadImageToCanvas(pages[cur] || "");
+    if (pages[cur]) {
+      setSavedNote("Showing page " + (cur + 1) + " of " + pages.length + ". Draw to edit it.");
+    } else {
+      setNote("Blank page " + (cur + 1) + " of " + pages.length + ". Draw here.", false);
+    }
+  }
+
+  function setZoom(z) {
+    zoom = Math.max(0.5, Math.min(2.5, z));
+    stage.style.width = (zoom * 100) + "%";
+    stage.style.height = Math.round(330 * zoom) + "px";
+    zoomLbl.textContent = Math.round(zoom * 100) + "%";
+    applyStrokeStyle();
   }
 
   function setTool(t) {
@@ -139,6 +261,7 @@
   }
   penBtn.addEventListener("click", function () { setTool("pen"); });
   eraserBtn.addEventListener("click", function () { setTool("eraser"); });
+  sizeInput.addEventListener("input", applyStrokeStyle);
 
   function pos(ev) {
     var r = canvas.getBoundingClientRect();
@@ -148,6 +271,7 @@
   }
 
   canvas.addEventListener("pointerdown", function (ev) {
+    clearParentSelection();
     drawing = true;
     try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
     applyStrokeStyle();
@@ -165,63 +289,137 @@
 
   canvas.addEventListener("pointermove", function (ev) {
     if (!drawing) return;
-    var p = pos(ev);
-    ctx.beginPath();
-    ctx.moveTo(lastX, lastY);
-    ctx.lineTo(p.x, p.y);
-    ctx.stroke();
-    lastX = p.x; lastY = p.y;
+    var points = (ev.getCoalescedEvents && ev.getCoalescedEvents().length) ? ev.getCoalescedEvents() : [ev];
+    for (var i = 0; i < points.length; i++) {
+      var p = pos(points[i]);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      lastX = p.x; lastY = p.y;
+    }
     ev.preventDefault();
   });
 
   function finishStroke() {
     if (!drawing) return;
     drawing = false;
+    setTimeout(clearParentSelection, 50);
     setNote("Unsaved changes — click 💾 Save drawing to attach this drawing.");
   }
   canvas.addEventListener("pointerup", finishStroke);
   canvas.addEventListener("pointercancel", finishStroke);
   window.addEventListener("pointerup", finishStroke);
 
-  sizeInput.addEventListener("input", applyStrokeStyle);
-
   document.getElementById("clear").addEventListener("click", function () {
-    initCanvas();
+    clearCanvas();
     hint.style.display = "block";
     hint.textContent = (tool === "eraser")
       ? "Eraser: drag over ink to erase"
       : "Draw here with mouse / finger / stylus";
-    setNote("Cleared — click 💾 Save drawing to attach the empty canvas.", true);
+    setNote("Cleared this page — click 💾 Save drawing to apply.", true);
   });
 
   document.getElementById("save").addEventListener("click", function () {
-    sendValue(canvas.toDataURL("image/png"));
-    setNote("✓ Saved drawing. You can continue drawing and save again if needed.", false);
-    note.style.color = "#1e8449";
+    syncCurrentPage();
+    sendValue(pages.slice());
+    setSavedNote("✓ Saved " + pages.length + " page(s). You can continue editing and save again.");
   });
+
+  document.getElementById("prevPage").addEventListener("click", function () {
+    if (cur > 0) { syncCurrentPage(); loadPage(cur - 1); }
+  });
+  document.getElementById("nextPage").addEventListener("click", function () {
+    if (cur < pages.length - 1) { syncCurrentPage(); loadPage(cur + 1); }
+  });
+  pageSel.addEventListener("change", function () {
+    var n = parseInt(pageSel.value, 10);
+    if (!isNaN(n) && n !== cur) { syncCurrentPage(); loadPage(n); }
+  });
+  document.getElementById("addPage").addEventListener("click", function () {
+    if (pages.length >= MAX_PAGES) { setNote("Maximum " + MAX_PAGES + " pages per question.", true); return; }
+    syncCurrentPage();
+    pages.push("");
+    loadPage(pages.length - 1);
+    refreshPageUI();
+    setNote("New blank page added — draw, then click 💾 Save drawing.", false);
+  });
+  document.getElementById("delPage").addEventListener("click", function () {
+    syncCurrentPage();
+    if (pages.length <= 1) {
+      pages = [""];
+      loadPage(0);
+      setNote("Cleared the only page — click 💾 Save drawing to apply.", true);
+      return;
+    }
+    pages.splice(cur, 1);
+    cur = Math.min(cur, pages.length - 1);
+    loadPage(cur);
+    setNote("Page deleted — click 💾 Save drawing to apply.", true);
+  });
+  document.getElementById("upPage").addEventListener("click", function () {
+    if (cur <= 0) return;
+    syncCurrentPage();
+    var tmp = pages[cur - 1]; pages[cur - 1] = pages[cur]; pages[cur] = tmp;
+    cur = cur - 1;
+    loadPage(cur);
+    setNote("Page moved up — click 💾 Save drawing to apply.", false);
+  });
+  document.getElementById("downPage").addEventListener("click", function () {
+    if (cur >= pages.length - 1) return;
+    syncCurrentPage();
+    var tmp = pages[cur + 1]; pages[cur + 1] = pages[cur]; pages[cur] = tmp;
+    cur = cur + 1;
+    loadPage(cur);
+    setNote("Page moved down — click 💾 Save drawing to apply.", false);
+  });
+
+  gridChk.addEventListener("change", function () {
+    gridOverlay.style.display = gridChk.checked ? "block" : "none";
+  });
+  document.getElementById("zoomOut").addEventListener("click", function () { setZoom(zoom - 0.25); });
+  document.getElementById("zoomIn").addEventListener("click", function () { setZoom(zoom + 0.25); });
+  document.getElementById("zoomReset").addEventListener("click", function () { setZoom(1.0); });
+
+  function normalizeImages(v) {
+    if (Array.isArray(v)) return v.filter(function (x) { return typeof x === "string" && x; });
+    if (v && typeof v === "object" && Array.isArray(v.images)) {
+      return v.images.filter(function (x) { return typeof x === "string" && x; });
+    }
+    if (typeof v === "string" && v) return [v];
+    return [];
+  }
 
   window.addEventListener("message", function (event) {
     var data = event.data;
     if (!data || data.type !== "streamlit:render") return;
     var args = data.args || {};
     setFrame();
-    var incoming = args.value || "";
+    var incoming = normalizeImages(args.value);
+    var incomingKey = JSON.stringify(incoming);
     if (!initialized) {
       initialized = true;
-      lastExternal = incoming;
-      lastSent = incoming || null;
-      loadImage(incoming);
-      if (incoming) setNote("Saved drawing loaded. Draw to edit, or click Clear.");
-    } else if (incoming !== lastExternal) {
-      // Only reload when Streamlit passes a genuinely different saved value,
-      // not on ordinary reruns after clicking Save drawing.
-      lastExternal = incoming;
-      lastSent = incoming || null;
-      loadImage(incoming);
+      lastExternal = incomingKey;
+      pages = incoming.length ? incoming.slice() : [""];
+      cur = 0;
+      refreshPageUI();
+      loadPage(0);
+    } else if (incomingKey !== lastExternal) {
+      lastExternal = incomingKey;
+      pages = incoming.length ? incoming.slice() : [""];
+      cur = 0;
+      refreshPageUI();
+      loadPage(0);
     }
   });
 
-  window.parent.postMessage({ isStreamlitMessage: true, type: "componentReady", apiVersion: 1 }, "*");
+  refreshPageUI();
+  clearCanvas();
+  setFrame();
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("selectstart", function (e) { e.preventDefault(); });
+  document.addEventListener("dragstart", function (e) { e.preventDefault(); });
+  window.parent.postMessage({ isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 }, "*");
   setFrame();
 })();
 </script>

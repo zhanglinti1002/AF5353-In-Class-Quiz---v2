@@ -158,6 +158,19 @@ CREATE TABLE IF NOT EXISTS teacher_solution_photos (
     drive_file_id TEXT,
     uploaded_at   TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS workbook_entries (
+    entry_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    workbook_id   TEXT NOT NULL,
+    page_id       TEXT NOT NULL,
+    user_id       TEXT NOT NULL,
+    owner_role    TEXT,
+    values_json   TEXT,
+    image_b64     TEXT,
+    image_mime    TEXT,
+    updated_at    TEXT NOT NULL,
+    UNIQUE (workbook_id, page_id, user_id)
+);
 """
 
 SCHEMA_SQL_POSTGRES = re.sub(
@@ -324,7 +337,7 @@ def _rows(rows):
 def create_schema(conn, drop=False):
     is_pg = getattr(conn, "dialect", "sqlite") == "postgres"
     if drop:
-        for t in ["teacher_solution_photos", "teacher_solutions", "response_photos",
+        for t in ["workbook_entries", "teacher_solution_photos", "teacher_solutions", "response_photos",
                   "issue_replies", "issues", "point_events", "hand_raises",
                   "responses", "exercises", "users"]:
             conn.execute(f"DROP TABLE IF EXISTS {t}")
@@ -925,6 +938,47 @@ def save_teacher_solution(conn, ex_id, answer_text, photos=None, updated_by=None
                  p.get("data_b64") or "", p.get("drive_file_id") or None, now))
     conn.commit()
     return get_teacher_solution(conn, ex_id)
+
+
+def get_workbook_entry(conn, workbook_id, page_id, user_id):
+    row = conn.execute(
+        "SELECT * FROM workbook_entries WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+        (str(workbook_id), str(page_id), str(user_id))).fetchone()
+    return _rowdict(row)
+
+
+def save_workbook_entry(conn, workbook_id, page_id, user_id, owner_role, values,
+                        image_b64=None, image_mime=None, replace_image=False):
+    """Save a student's or teacher's workbook page values and optional image."""
+    now = now_iso()
+    values_json = json.dumps(values or {}, ensure_ascii=False)
+    existing = conn.execute(
+        "SELECT * FROM workbook_entries WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+        (str(workbook_id), str(page_id), str(user_id))).fetchone()
+    if existing is None:
+        conn.execute(
+            "INSERT INTO workbook_entries (workbook_id, page_id, user_id, owner_role, values_json, "
+            "image_b64, image_mime, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (str(workbook_id), str(page_id), str(user_id), owner_role, values_json,
+             image_b64 if replace_image else None, image_mime if replace_image else None, now))
+    else:
+        conn.execute(
+            "UPDATE workbook_entries SET owner_role = ?, values_json = ?, updated_at = ? "
+            "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+            (owner_role, values_json, now, str(workbook_id), str(page_id), str(user_id)))
+        if replace_image:
+            conn.execute(
+                "UPDATE workbook_entries SET image_b64 = ?, image_mime = ? "
+                "WHERE workbook_id = ? AND page_id = ? AND user_id = ?",
+                (image_b64, image_mime, str(workbook_id), str(page_id), str(user_id)))
+    conn.commit()
+    return get_workbook_entry(conn, workbook_id, page_id, user_id)
+
+
+def get_workbook_entries(conn, workbook_id, user_id):
+    return _rows(conn.execute(
+        "SELECT * FROM workbook_entries WHERE workbook_id = ? AND user_id = ? ORDER BY page_id",
+        (str(workbook_id), str(user_id))).fetchall())
 
 
 def get_student_responses(conn, user_id):

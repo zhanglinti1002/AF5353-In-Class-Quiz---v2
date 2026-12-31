@@ -45,6 +45,7 @@ import google_drive
 from scripts.coin_bottle import coin_bottle_svg
 from review_pdf import build_review_pdf
 from teacher_report_pdf import build_teacher_report_pdf
+from slide_workbook_pdf import build_workbook_pdf
 
 st.set_page_config(page_title=config.APP_TITLE, page_icon="📈", layout="wide")
 
@@ -1952,6 +1953,143 @@ def _page_manual_award(staff):
         conn.close()
 
 
+def _load_slide_workbook():
+    path = config.DATA_DIR / "slide_workbook.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _slide_workbook_bg_path(rel):
+    p = Path(rel)
+    return p if p.is_absolute() else (config.BASE_DIR / p)
+
+
+def _render_slide_workbook(user):
+    cfg = _load_slide_workbook()
+    st.markdown("### 📊 Slide Workbook")
+    if not cfg:
+        st.info("Slide Workbook is not configured yet (missing data/slide_workbook.json).")
+        return
+    is_staff = str(user.get("role", "")) in ("instructor", "ta")
+    st.caption("View each slide, fill in the blank answers/numbers, optionally upload/replace a "
+               "working image, save each page, then generate your PDF report. "
+               + ("Teacher/TA version — your entries are private to you." if is_staff
+                  else "Your filled answers are saved to your own student account."))
+    pages = cfg.get("pages") or []
+    if not pages:
+        st.info("No workbook pages configured.")
+        return
+    labels = {f"{i + 1:02d}. {p.get('title', p.get('page_id'))}": p for i, p in enumerate(pages)}
+    page_keys = list(labels.keys())
+    sel_key = f"wb_sel_{user.get('user_id')}"
+    sel_label = st.selectbox("Choose slide page", page_keys, key=sel_key)
+    page = labels[sel_label]
+    bg_path = _slide_workbook_bg_path(page.get("background") or "")
+    if bg_path.exists():
+        st.image(str(bg_path), width="stretch")
+    else:
+        st.warning(f"Slide background not found: {bg_path}")
+
+    conn = _conn()
+    try:
+        entry = db.get_workbook_entry(conn, cfg["workbook_id"], page["page_id"],
+                                      user["user_id"]) or {}
+        try:
+            values = json.loads(entry.get("values_json") or "{}")
+        except Exception:
+            values = {}
+        fields = page.get("fields") or []
+        if not fields:
+            st.info("This is a question/lecture slide — there are no fill-in blanks on this page. "
+                    "Use the answer pages for your answers.")
+        else:
+            image_field = next((f for f in fields if f.get("type") == "image"), None)
+            if image_field and entry.get("image_b64"):
+                try:
+                    raw_prev = base64.b64decode(entry["image_b64"])
+                    st.markdown("**Saved working image:**")
+                    st.image(io.BytesIO(raw_prev), width=280)
+                except Exception:
+                    pass
+            with st.form(key=f"wb_form_{user.get('user_id')}_{page['page_id']}"):
+                new_vals = {}
+                for f in fields:
+                    if f.get("type") == "image":
+                        st.markdown(f"**{f.get('label', 'Image')}**")
+                        st.file_uploader(
+                            "Upload / replace image (optional)",
+                            type=["png", "jpg", "jpeg", "webp", "bmp"],
+                            key=f"wb_img_{user.get('user_id')}_{page['page_id']}_{f.get('id')}")
+                        if entry.get("image_b64"):
+                            st.checkbox("Remove saved image", value=False,
+                                        key=f"wb_rmimg_{user.get('user_id')}_{page['page_id']}_{f.get('id')}")
+                    else:
+                        new_vals[f.get("id")] = st.text_input(
+                            f.get("label", f.get("id")),
+                            value=str(values.get(f.get("id"), "")),
+                            key=f"wb_f_{user.get('user_id')}_{page['page_id']}_{f.get('id')}")
+                submitted = st.form_submit_button("💾 Save this slide", type="primary")
+            if submitted:
+                replace_img = False
+                img_b64 = entry.get("image_b64")
+                img_mime = entry.get("image_mime")
+                if image_field:
+                    up = st.session_state.get(
+                        f"wb_img_{user.get('user_id')}_{page['page_id']}_{image_field.get('id')}")
+                    rm = st.session_state.get(
+                        f"wb_rmimg_{user.get('user_id')}_{page['page_id']}_{image_field.get('id')}", False)
+                    if up is not None:
+                        raw = up.getvalue() if hasattr(up, "getvalue") else bytes(up)
+                        if len(raw) > 15 * 1024 * 1024:
+                            st.error("Image is too large (max 15 MB).")
+                        else:
+                            img_b64 = base64.b64encode(raw).decode("ascii")
+                            img_mime = getattr(up, "type", None) or "image/jpeg"
+                            replace_img = True
+                    elif rm:
+                        img_b64 = None
+                        img_mime = None
+                        replace_img = True
+                db.save_workbook_entry(
+                    conn, cfg["workbook_id"], page["page_id"], user["user_id"], user.get("role"),
+                    new_vals, image_b64=img_b64, image_mime=img_mime, replace_image=replace_img)
+                st.session_state.pop(f"wb_pdf_bytes_{user.get('user_id')}", None)
+                _flash(f"✅ Saved slide: {page.get('title')}")
+                st.rerun()
+
+        st.markdown("---")
+        c1, c2 = st.columns([1.6, 1.4])
+        if c1.button("📄 Generate my Slide Workbook PDF", type="primary",
+                     key=f"wb_gen_pdf_{user.get('user_id')}"):
+            try:
+                with st.spinner("Building Slide Workbook PDF..."):
+                    db_entries = {e["page_id"]: e for e in
+                                  db.get_workbook_entries(conn, cfg["workbook_id"], user["user_id"])}
+                    pdf_bytes = build_workbook_pdf(cfg, db_entries, user)
+                    st.session_state[f"wb_pdf_bytes_{user.get('user_id')}"] = pdf_bytes
+                _flash("✅ Slide Workbook PDF generated.")
+            except Exception as exc:
+                st.error(f"Could not generate PDF: {exc}")
+        cached_pdf = st.session_state.get(f"wb_pdf_bytes_{user.get('user_id')}")
+        if cached_pdf:
+            c2.download_button(
+                "⬇️ Download my Slide Workbook PDF", data=cached_pdf,
+                file_name=f"AF5353_Lecture1_Slide_Workbook_{user.get('user_id')}.pdf",
+                mime="application/pdf", key=f"wb_dl_pdf_{user.get('user_id')}")
+        st.caption("The PDF follows the exact lecture slide order: question slides, answer templates "
+                   "with your filled values, in-class example pages, and any uploaded images.")
+    finally:
+        conn.close()
+
+
+def _page_workbook(staff):
+    _render_slide_workbook(staff)
+
+
 def _page_teacher_report(staff):
     st.header("📄 Teacher PDF Report")
     conn = _conn()
@@ -2342,7 +2480,8 @@ def _staff_view(user):
     except Exception:
         pass
     pages = ["✋ Live Queue", "📝 Responses", "⚠️ Issues", "🎁 Manual Award / Deduct",
-             "🏆 Points & Leaderboard", "👥 Students", "📤 Export", "📄 Teacher Report"]
+             "🏆 Points & Leaderboard", "👥 Students", "📤 Export", "📄 Teacher Report",
+             "📊 Slide Workbook"]
     if user["role"] == "instructor":
         pages.append("⚙️ Manage")
     page = st.sidebar.radio("Navigation", pages)
@@ -2362,6 +2501,8 @@ def _staff_view(user):
         _page_export(user)
     elif page == "📄 Teacher Report":
         _page_teacher_report(user)
+    elif page == "📊 Slide Workbook":
+        _page_workbook(user)
     elif page == "⚙️ Manage":
         _page_manage(user)
 
@@ -2494,7 +2635,7 @@ def main():
 
     view_options = ["📷 Answer question", "📚 My answers & review",
                     "🪙 My summary & coin board", "👤 My information", "💬 Contact TA",
-                    "🏆 Leaderboard"]
+                    "📊 Slide Workbook", "🏆 Leaderboard"]
     if hasattr(st, "segmented_control"):
         view = st.segmented_control("Student view", view_options, default=view_options[0],
                                     key="student_view")
@@ -2517,6 +2658,8 @@ def main():
         _render_student_profile(user)
     elif view == view_options[4]:
         _render_student_issues(user)
+    elif view == view_options[5]:
+        _render_slide_workbook(user)
     else:
         _render_program_leaderboard_tab(user)
 
